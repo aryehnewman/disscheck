@@ -1,0 +1,290 @@
+"""
+Dynamic chapter checker.
+
+Evaluates one dissertation chapter against requirements supplied as a
+``ChapterSpec`` (from a parsed handbook or the bundled defaults). This is the
+single check engine - there are no per-chapter hardcoded classes.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import List, Dict, Optional
+
+from .base import (
+    PDFContentLoader, Status, CheckResult,
+    count_words, count_citations, estimate_pages, parse_json_response,
+)
+from .llm_provider import LLMProvider
+from .handbook_parser import ChapterSpec, SectionSpec, HandbookRequirements
+from ..config import Config
+
+
+class DynamicChapterChecker:
+    """Evaluate a chapter against dynamically-loaded requirements."""
+
+    def __init__(self, pdf_path: str, chapter_spec: ChapterSpec,
+                 handbook_requirements: HandbookRequirements,
+                 config: Optional[Config] = None,
+                 model: Optional[str] = None, api_key: Optional[str] = None):
+        self.pdf_path = Path(pdf_path)
+        self.pdf_loader = PDFContentLoader(str(self.pdf_path))
+        self.chapter_spec = chapter_spec
+        self.handbook = handbook_requirements
+        self.config = config or Config()
+        self.results: List[CheckResult] = []
+
+        self.llm = LLMProvider(model or self.config.model, self.config, api_key)
+        self.model = self.llm.model_key
+
+        self.chapter_content = self.pdf_loader.get_chapter_text(chapter_spec.number)
+        self.sections = self._extract_sections()
+
+    @property
+    def client(self):
+        # Back-compat shim: truthiness mirrors LLM availability.
+        return self.llm.client
+
+    # ------------------------------------------------------------------
+    # Section extraction (driven by the ChapterSpec, not hardcoded)
+    # ------------------------------------------------------------------
+
+    def _extract_sections(self) -> Dict[str, str]:
+        if not self.chapter_content:
+            return {}
+        sections = {}
+        for section_spec in self.chapter_spec.sections:
+            for name in [section_spec.name] + section_spec.alternative_names:
+                content = self._extract_section_by_heading(name)
+                if content and len(content.strip()) > 50:
+                    sections[section_spec.key] = content
+                    break
+            else:
+                sections[section_spec.key] = ""
+        return sections
+
+    def _extract_section_by_heading(self, heading: str) -> str:
+        pattern = re.compile(
+            rf'(?:^|\n)\s*(?:\d+\.\d+\s+)?{re.escape(heading)}\s*\n',
+            re.IGNORECASE,
+        )
+        match = pattern.search(self.chapter_content)
+        if not match:
+            return ""
+        start_pos = match.end()
+
+        all_section_names = []
+        for s in self.chapter_spec.sections:
+            all_section_names.append(s.name)
+            all_section_names.extend(s.alternative_names)
+        all_section_names.append("Chapter")
+
+        other_headings = [s for s in all_section_names if s.lower() != heading.lower()]
+        if not other_headings:
+            return self.chapter_content[start_pos:]
+
+        major_pattern = "|".join(re.escape(s) for s in other_headings)
+        next_heading = re.compile(rf'\n\s*(?:{major_pattern})\s*\n', re.IGNORECASE)
+        remaining = self.chapter_content[start_pos:]
+        next_match = next_heading.search(remaining)
+        return remaining[: next_match.start()] if next_match else remaining
+
+    # ------------------------------------------------------------------
+    # LLM evaluation
+    # ------------------------------------------------------------------
+
+    def _build_system_prompt(self) -> str:
+        parts = ["You are a dissertation compliance checker"]
+        if self.handbook.program_name:
+            parts.append(f"for a {self.handbook.program_name} program")
+        if self.handbook.university_name:
+            parts.append(f"at {self.handbook.university_name}")
+        if self.handbook.style_guide:
+            parts.append(f"using {self.handbook.style_guide} style")
+        return (
+            " ".join(parts) + ". "
+            "Evaluate sections against specific requirements. "
+            "Return ONLY valid JSON."
+        )
+
+    def _llm_evaluate_section(self, section_spec: SectionSpec, section_content: str,
+                              words: int, pages: float, citations: int) -> List[Dict]:
+        if not self.llm.available or not section_spec.requirements:
+            return []
+
+        max_chars = self.config.max_section_chars
+        if len(section_content) > max_chars:
+            section_content = section_content[:max_chars] + "\n\n[... content truncated for analysis ...]"
+
+        checks_list = "\n".join(
+            f"- {r.name}: {r.requirement}" for r in section_spec.requirements
+        )
+        stats_str = (
+            f"\nSECTION STATISTICS (pre-calculated, use these for length checks):\n"
+            f"- Word count: {words} words\n"
+            f"- Estimated pages: {pages:.1f} pages\n"
+            f"- Citations: {citations}\n"
+        )
+        system_prompt = self._build_system_prompt()
+        user_prompt = f"""Evaluate this dissertation section against the following requirements.
+For each check, respond with PASS, WARN, or FAIL, a numeric grade (0-100), and a brief reason.
+
+SECTION: {section_spec.name}
+{stats_str}
+
+REQUIREMENTS TO CHECK:
+{checks_list}
+
+SECTION CONTENT:
+{section_content}
+
+IMPORTANT:
+- This is extracted text from a compiled PDF document.
+- PDF extraction may include running headers, page numbers, or repeated titles.
+  These are NOT errors -- ignore them when evaluating.
+- For length checks, use the pre-calculated statistics above.
+
+GRADING SCALE:
+- 90-100: Excellent
+- 80-89: Good
+- 70-79: Acceptable (PASS threshold)
+- 60-69: Below expectations (WARN)
+- 0-59: Fail
+
+For EACH requirement, provide:
+1. "check" - the requirement name
+2. "status" - "PASS" (grade >= 70), "WARN" (60-69), or "FAIL" (< 60)
+3. "grade" - numeric score 0-100
+4. "reason" - brief explanation
+5. "action" - specific action item if WARN or FAIL, empty string if PASS
+
+RESPOND WITH ONLY THIS JSON:
+[
+  {{"check": "Requirement Name", "status": "PASS", "grade": 85, "reason": "Explanation", "action": ""}}
+]"""
+
+        result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.1, max_tokens=3000)
+        parsed = parse_json_response(result_text)
+        if parsed is None:
+            return []
+        if isinstance(parsed, dict):
+            return [parsed]
+        return parsed
+
+    # ------------------------------------------------------------------
+    # Entry point
+    # ------------------------------------------------------------------
+
+    def run_all_checks(self) -> List[CheckResult]:
+        ch_num = self.chapter_spec.number
+        ch_title = self.chapter_spec.title
+        category = f"Chapter {ch_num}"
+
+        print(f"\n{'=' * 70}")
+        print(f"CHAPTER {ch_num}: {ch_title.upper()} - COMPLIANCE ANALYSIS")
+        print(f"{'=' * 70}")
+        print(f"\nDocument: {self.pdf_path.name}")
+
+        if not self.chapter_content:
+            print(f"\n  [!] Chapter {ch_num} not found in document")
+            self.results.append(CheckResult(
+                rule=f"Chapter {ch_num}: {ch_title}",
+                status=Status.WARNING,
+                message="Chapter not found in document",
+                category=category,
+            ))
+            return self.results
+
+        if not self.llm.available:
+            print("\n  [!] LLM not available - skipping checks")
+            return self.results
+
+        print(f"\n  LLM: {self.llm.model_id}")
+
+        for section_spec in self.chapter_spec.sections:
+            section_content = self.sections.get(section_spec.key, "")
+            print(f"\n{'-' * 70}")
+            print(f"  {section_spec.name.upper()}")
+            print(f"{'-' * 70}")
+
+            if not section_content:
+                print("  [!] Section not found in document")
+                self.results.append(CheckResult(
+                    rule=f"Ch{ch_num}: {section_spec.name}",
+                    status=Status.WARNING,
+                    message="Section not found",
+                    category=category,
+                ))
+                continue
+
+            words = count_words(section_content)
+            pages = estimate_pages(section_content, self.config.words_per_page)
+            cites = count_citations(section_content)
+
+            print(f"  {words} words (~{pages:.1f} pages)")
+            print(f"  {cites} citations")
+            print(f"  Evaluating {len(section_spec.requirements)} requirements...")
+
+            llm_results = self._llm_evaluate_section(section_spec, section_content, words, pages, cites)
+            if llm_results:
+                print()
+                for r in llm_results:
+                    check_name = r.get("check", "Unknown")
+                    status_str = r.get("status", "UNKNOWN").upper()
+                    reason = r.get("reason", "No reason provided")
+                    action = r.get("action", "")
+                    grade = r.get("grade", None)
+
+                    if status_str == "PASS":
+                        status, icon = Status.PASS, "[PASS]"
+                    elif status_str == "WARN":
+                        status, icon = Status.WARNING, "[WARN]"
+                    else:
+                        status, icon = Status.FAIL, "[FAIL]"
+
+                    grade_str = f" [{grade}]" if grade is not None else ""
+                    print(f"  {icon}{grade_str} {check_name}")
+                    print(f"      > {reason}")
+                    if action and status != Status.PASS:
+                        print(f"      Action: {action}")
+
+                    details = {"model": self.model, "source": self.handbook.source}
+                    if grade is not None:
+                        details["grade"] = grade
+                    if action:
+                        details["action"] = action
+
+                    self.results.append(CheckResult(
+                        rule=f"Ch{ch_num}: {section_spec.name} - {check_name}",
+                        status=status,
+                        message=reason,
+                        category=category,
+                        details=details,
+                    ))
+            else:
+                print("  [!] LLM evaluation failed")
+                self.results.append(CheckResult(
+                    rule=f"Ch{ch_num}: {section_spec.name}",
+                    status=Status.WARNING,
+                    message="LLM evaluation failed",
+                    category=category,
+                ))
+
+        self._print_summary()
+        return self.results
+
+    def _print_summary(self):
+        print(f"\n{'=' * 70}")
+        print(f"CHAPTER {self.chapter_spec.number} SUMMARY")
+        print(f"{'=' * 70}")
+        passed = sum(1 for r in self.results if r.status == Status.PASS)
+        failed = sum(1 for r in self.results if r.status == Status.FAIL)
+        warned = sum(1 for r in self.results if r.status == Status.WARNING)
+        total = len(self.results)
+        print(f"\n  PASSED:   {passed}")
+        print(f"  FAILED:   {failed}")
+        print(f"  WARNINGS: {warned}")
+        print(f"\n  Total: {total}")
+        if total > 0:
+            print(f"  Compliance: {(passed / total) * 100:.1f}%")

@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""
+disscheck - LLM-based dissertation compliance feedback.
+
+Evaluate a dissertation DRAFT against a university HANDBOOK (optional). When no
+handbook is given, a bundled generic doctoral rubric is used instead.
+
+Examples:
+  disscheck draft.pdf
+  disscheck draft.pdf --handbook handbook.pdf
+  disscheck draft.pdf --handbook handbook.pdf --model claude --chapters 1 2
+  disscheck draft.pdf -o results/eval.json --rating-sheet results/ratings.csv
+  disscheck draft.pdf --no-committee -q
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
+from .config import Config
+from .orchestrator import Evaluator
+from .checkers.scoring import print_evaluation
+from .reporting.rating_sheet import write_rating_csv, write_rating_json
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="disscheck",
+        description="Evaluate a dissertation draft against a handbook (optional) and report what to fix.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=__doc__,
+    )
+    p.add_argument("draft", help="Path to the dissertation draft PDF (required)")
+    p.add_argument("--handbook", default=None,
+                   help="Path to the university handbook PDF (or a pre-parsed .json). "
+                        "If omitted, the bundled generic doctoral rubric is used.")
+    p.add_argument("--model", default=None,
+                   choices=["chatgpt", "claude", "gemini"],
+                   help="LLM to use (default: from config / DISSCHECK_MODEL).")
+    p.add_argument("--api-key", default=None, help="LLM API key (else read from env).")
+    p.add_argument("--chapters", nargs="+", type=int, default=None,
+                   help="Only check these chapter numbers (default: all).")
+    p.add_argument("--no-quality", action="store_true",
+                   help="Skip the general quality + committee review pass.")
+    p.add_argument("--no-committee", action="store_true",
+                   help="Run quality checks but skip the committee-chair review.")
+    p.add_argument("--no-cache", action="store_true",
+                   help="Re-parse the handbook even if a cached .requirements.json exists.")
+    p.add_argument("-o", "--output", default=None, help="Write the full result to this JSON file.")
+    p.add_argument("--rating-sheet", default=None,
+                   help="Write a human-rating sheet (.csv or .json) of every feedback item.")
+    p.add_argument("--rate-all", action="store_true",
+                   help="Include PASS items in the rating sheet (default: only WARN/FAIL).")
+    p.add_argument("-q", "--quiet", action="store_true", help="Print only the score and verdict.")
+    return p
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+
+    draft = Path(args.draft)
+    if not draft.exists():
+        print(f"Error: draft not found: {draft}")
+        sys.exit(2)
+
+    # Build config from env, then apply CLI overrides.
+    overrides = {}
+    if args.model:
+        overrides["model"] = args.model
+    if args.no_quality:
+        overrides["enable_quality"] = False
+    if args.no_committee:
+        overrides["enable_committee"] = False
+    config = Config.from_env(**overrides)
+
+    evaluator = Evaluator(config=config, api_key=args.api_key)
+    result, check_results, requirements = evaluator.run(
+        str(draft), handbook_path=args.handbook,
+        chapters=args.chapters, no_cache=args.no_cache,
+    )
+
+    # Report.
+    if args.quiet:
+        print(f"\n{'=' * 50}")
+        print(f"Score: {result.overall_grade:.1f}/100")
+        print(f"Compliance: {result.overall_compliance_rate:.0%}")
+        print(f"Requirements: {result.requirements_source}")
+        if result.verdict:
+            print(f"Verdict: {result.verdict.status}")
+            print(f"Summary: {result.verdict.summary}")
+            critical = [a for a in result.verdict.priority_actions if a.severity == "critical"]
+            if critical:
+                print(f"\nCritical issues ({len(critical)}):")
+                for a in critical[:5]:
+                    print(f"  - {a.section}: {a.action}")
+        print(f"\nDuration: {result.duration_seconds}s")
+        print(f"{'=' * 50}")
+    else:
+        print_evaluation(result)
+
+    # Outputs.
+    if args.output:
+        result.save(args.output)
+        print(f"\nResults saved to: {args.output}")
+
+    if args.rating_sheet:
+        metadata = {
+            "paper": result.paper_path,
+            "handbook": result.handbook_path or "(generic defaults)",
+            "requirements_source": result.requirements_source,
+            "model": result.model_used,
+            "overall_grade": result.overall_grade,
+            "timestamp": result.timestamp,
+        }
+        ext = Path(args.rating_sheet).suffix.lower()
+        if ext == ".json":
+            write_rating_json(check_results, args.rating_sheet,
+                              include_pass=args.rate_all, metadata=metadata)
+        else:
+            write_rating_csv(check_results, args.rating_sheet,
+                             include_pass=args.rate_all, metadata=metadata)
+
+    # Exit code mirrors the verdict (0 PASS, 1 REVISE, 2 FAIL).
+    if result.verdict:
+        sys.exit({"PASS": 0, "REVISE": 1, "FAIL": 2}.get(result.verdict.status, 0))
+
+
+if __name__ == "__main__":
+    main()

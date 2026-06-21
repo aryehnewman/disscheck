@@ -1,0 +1,252 @@
+{
+  "university_name": "",
+  "program_name": "Doctoral Dissertation",
+  "style_guide": "APA 7",
+  "degree_level": "doctoral",
+  "source": "generic_defaults",
+  "general_requirements": [
+    "The dissertation should present an original, coherent research contribution sustained across all chapters.",
+    "Claims of fact should be supported by citations to credible, primarily peer-reviewed sources.",
+    "Terminology, acronyms, and notation should be defined on first use and used consistently throughout.",
+    "The document should follow a single, consistent citation and formatting style."
+  ],
+  "formatting": {
+    "style_guide": "APA 7",
+    "font": null,
+    "font_size": null,
+    "margins": null,
+    "spacing": "double",
+    "citation_style": "APA 7",
+    "required_front_matter": ["title page", "abstract", "table of contents"],
+    "required_back_matter": ["references"]
+  },
+  "chapters": [
+    {
+      "number": 1,
+      "title": "Introduction",
+      "alternative_titles": ["Introduction to the Study", "The Problem and Its Setting"],
+      "min_pages": null,
+      "description": "Establishes the topic, the problem, the purpose, the research questions, and why the study matters.",
+      "sections": [
+        {
+          "key": "background",
+          "name": "Background of the Study",
+          "alternative_names": ["Background", "Introduction", "Overview", "Context of the Study"],
+          "min_pages": 1.0,
+          "requirements": [
+            {"id": "topic_introduced", "name": "Topic Introduced", "requirement": "Clearly introduces the research topic and orients a non-specialist reader to the domain.", "category": "content"},
+            {"id": "context_established", "name": "Scholarly Context", "requirement": "Situates the topic within existing scholarship and establishes why it is timely and relevant.", "category": "content"},
+            {"id": "background_length", "name": "Adequate Length", "requirement": "The background provides enough depth to motivate the study (at least roughly one page).", "category": "length"}
+          ]
+        },
+        {
+          "key": "problem_statement",
+          "name": "Problem Statement",
+          "alternative_names": ["Statement of the Problem", "Research Problem"],
+          "min_pages": 0.5,
+          "requirements": [
+            {"id": "problem_clear", "name": "Clear Problem", "requirement": "Articulates a specific, well-defined problem the study addresses, not merely a broad topic area.", "category": "content"},
+            {"id": "gap_identified", "name": "Gap Identified", "requirement": "Identifies a gap, tension, or unmet need in current knowledge or practice that justifies the study.", "category": "content"},
+            {"id": "problem_supported", "name": "Evidence of Significance", "requirement": "Supports the existence and scale of the problem with evidence or citations.", "category": "citations"}
+          ]
+        },
+        {
+          "key": "purpose",
+          "name": "Purpose of the Study",
+          "alternative_names": ["Purpose", "Purpose Statement", "Aim of the Study"],
+          "min_pages": 0.25,
+          "requirements": [
+            {"id": "purpose_stated", "name": "Purpose Stated", "requirement": "States the purpose of the study clearly and concisely, aligned with the problem.", "category": "content"},
+            {"id": "purpose_scope", "name": "Scope Defined", "requirement": "Indicates the intended scope, population, or setting of the research.", "category": "content"}
+          ]
+        },
+        {
+          "key": "research_questions",
+          "name": "Research Questions",
+          "alternative_names": ["Research Questions and Hypotheses", "Questions and Hypotheses", "Research Objectives"],
+          "min_pages": 0.25,
+          "requirements": [
+            {"id": "rqs_present", "name": "Research Questions Present", "requirement": "States explicit, numbered research questions (and hypotheses where applicable).", "category": "structure"},
+            {"id": "rqs_aligned", "name": "Questions Aligned to Problem", "requirement": "The research questions follow logically from the stated problem and purpose.", "category": "content"},
+            {"id": "rqs_answerable", "name": "Answerable Questions", "requirement": "Each research question is specific and answerable through the proposed research, not rhetorical.", "category": "content"}
+          ]
+        },
+        {
+          "key": "significance",
+          "name": "Significance of the Study",
+          "alternative_names": ["Significance", "Importance of the Study", "Contribution"],
+          "min_pages": 0.5,
+          "requirements": [
+            {"id": "significance_stated", "name": "Significance Articulated", "requirement": "Explains the study's potential contribution to theory, practice, or both.", "category": "content"},
+            {"id": "audience_identified", "name": "Beneficiaries Identified", "requirement": "Identifies who benefits from the findings and how.", "category": "content"}
+          ]
+        },
+        {
+          "key": "definitions",
+          "name": "Definition of Terms",
+          "alternative_names": ["Definitions", "Key Terms", "Definition of Key Terms", "Terminology"],
+          "min_pages": null,
+          "requirements": [
+            {"id": "terms_defined", "name": "Key Terms Defined", "requirement": "Defines specialized or potentially ambiguous terms used throughout the dissertation.", "category": "content"}
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Literature Review",
+      "alternative_titles": ["Review of the Literature", "Review of Related Literature"],
+      "min_pages": null,
+      "description": "Surveys, synthesizes, and critically evaluates prior work, establishing the foundation and the gap the study fills.",
+      "sections": [
+        {
+          "key": "lit_introduction",
+          "name": "Introduction",
+          "alternative_names": ["Overview", "Introduction to the Literature Review"],
+          "min_pages": 0.25,
+          "requirements": [
+            {"id": "lit_scope", "name": "Scope and Organization", "requirement": "Introduces the scope of the review and how it is organized (e.g., by theme).", "category": "structure"}
+          ]
+        },
+        {
+          "key": "thematic_review",
+          "name": "Review of the Literature",
+          "alternative_names": ["Thematic Review", "Related Work", "Theoretical Framework", "Body of the Review"],
+          "min_pages": 5.0,
+          "requirements": [
+            {"id": "breadth", "name": "Adequate Breadth", "requirement": "Covers the major bodies of work relevant to the research questions, including foundational and recent sources.", "category": "content"},
+            {"id": "synthesis", "name": "Synthesis Not Summary", "requirement": "Synthesizes and compares sources thematically rather than summarizing them one by one.", "category": "content"},
+            {"id": "critical", "name": "Critical Evaluation", "requirement": "Critically evaluates the strengths, limitations, and disagreements in the literature.", "category": "content"},
+            {"id": "citations_dense", "name": "Well-Cited", "requirement": "Claims are densely and accurately supported by citations to credible, primarily peer-reviewed sources.", "category": "citations"},
+            {"id": "currency", "name": "Current Sources", "requirement": "Includes a substantial proportion of recent sources alongside seminal works.", "category": "citations"}
+          ]
+        },
+        {
+          "key": "gap",
+          "name": "Gap in the Literature",
+          "alternative_names": ["Research Gap", "Summary and Gap", "Synthesis"],
+          "min_pages": 0.5,
+          "requirements": [
+            {"id": "gap_explicit", "name": "Gap Made Explicit", "requirement": "Explicitly identifies the gap the dissertation addresses and connects it back to the research questions.", "category": "content"}
+          ]
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Methodology",
+      "alternative_titles": ["Method", "Methods", "Research Methodology", "Research Design and Methods"],
+      "min_pages": null,
+      "description": "Describes the research design and methods in enough detail to be evaluated and reproduced.",
+      "sections": [
+        {
+          "key": "design",
+          "name": "Research Design",
+          "alternative_names": ["Design", "Research Approach", "Approach", "Overview of the Design"],
+          "min_pages": 1.0,
+          "requirements": [
+            {"id": "design_stated", "name": "Design Stated", "requirement": "States the overall research design (e.g., quantitative, qualitative, mixed, experimental) and justifies it.", "category": "content"},
+            {"id": "design_aligned", "name": "Design Aligned to Questions", "requirement": "Explains how the design is appropriate for answering the research questions.", "category": "content"}
+          ]
+        },
+        {
+          "key": "data",
+          "name": "Data and Participants",
+          "alternative_names": ["Data Collection", "Sample", "Participants", "Materials", "Dataset", "Data Sources"],
+          "min_pages": 0.5,
+          "requirements": [
+            {"id": "data_described", "name": "Data/Sample Described", "requirement": "Describes the data sources, sample, or participants, including selection and size.", "category": "content"},
+            {"id": "collection", "name": "Collection Procedure", "requirement": "Describes how data are collected or generated in reproducible detail.", "category": "content"}
+          ]
+        },
+        {
+          "key": "analysis_plan",
+          "name": "Data Analysis",
+          "alternative_names": ["Analysis", "Analysis Plan", "Data Analysis Plan", "Procedures"],
+          "min_pages": 0.5,
+          "requirements": [
+            {"id": "analysis_described", "name": "Analysis Described", "requirement": "Specifies the analytic techniques used and how they map to each research question.", "category": "content"},
+            {"id": "tools", "name": "Instruments/Tools", "requirement": "Identifies the instruments, tools, or metrics used and justifies their validity.", "category": "content"}
+          ]
+        },
+        {
+          "key": "validity",
+          "name": "Validity and Limitations",
+          "alternative_names": ["Validity", "Reliability and Validity", "Limitations", "Threats to Validity", "Ethical Considerations"],
+          "min_pages": 0.5,
+          "requirements": [
+            {"id": "validity_addressed", "name": "Validity Addressed", "requirement": "Addresses validity, reliability, or trustworthiness and the steps taken to protect them.", "category": "content"},
+            {"id": "limitations_noted", "name": "Limitations Acknowledged", "requirement": "Acknowledges the methodological limitations and their implications.", "category": "content"}
+          ]
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Results",
+      "alternative_titles": ["Findings", "Results and Analysis", "Data Analysis and Results", "Data Results and Analysis"],
+      "min_pages": null,
+      "description": "Presents the findings objectively, organized around the research questions.",
+      "sections": [
+        {
+          "key": "results_presentation",
+          "name": "Results",
+          "alternative_names": ["Findings", "Presentation of Results", "Analysis"],
+          "min_pages": 3.0,
+          "requirements": [
+            {"id": "results_by_rq", "name": "Organized by Research Question", "requirement": "Presents findings organized around the research questions or hypotheses.", "category": "structure"},
+            {"id": "results_evidence", "name": "Evidence Presented", "requirement": "Supports findings with appropriate evidence such as tables, figures, or statistics.", "category": "content"},
+            {"id": "results_objective", "name": "Objective Reporting", "requirement": "Reports results objectively, separating findings from interpretation.", "category": "content"}
+          ]
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Discussion and Conclusions",
+      "alternative_titles": ["Discussion", "Conclusion", "Discussion and Conclusion", "Conclusions and Recommendations", "Discussion and Conclusions"],
+      "min_pages": null,
+      "description": "Interprets the findings, states implications and limitations, and points to future work.",
+      "sections": [
+        {
+          "key": "interpretation",
+          "name": "Discussion of Findings",
+          "alternative_names": ["Discussion", "Interpretation of Findings", "Interpretation"],
+          "min_pages": 2.0,
+          "requirements": [
+            {"id": "interpret", "name": "Findings Interpreted", "requirement": "Interprets the findings in relation to the research questions and the reviewed literature.", "category": "content"},
+            {"id": "answers_rqs", "name": "Answers the Research Questions", "requirement": "Explicitly states what the study concludes about each research question.", "category": "content"}
+          ]
+        },
+        {
+          "key": "implications",
+          "name": "Implications",
+          "alternative_names": ["Implications for Practice", "Contributions", "Significance of Findings"],
+          "min_pages": 0.5,
+          "requirements": [
+            {"id": "implications_stated", "name": "Implications Stated", "requirement": "Discusses theoretical and/or practical implications of the findings.", "category": "content"}
+          ]
+        },
+        {
+          "key": "limitations_future",
+          "name": "Limitations and Future Work",
+          "alternative_names": ["Limitations", "Future Research", "Recommendations", "Future Work", "Recommendations for Future Research"],
+          "min_pages": 0.5,
+          "requirements": [
+            {"id": "limitations", "name": "Limitations Discussed", "requirement": "Acknowledges the study's limitations and how they bound the conclusions.", "category": "content"},
+            {"id": "future", "name": "Future Directions", "requirement": "Proposes concrete directions for future research.", "category": "content"}
+          ]
+        },
+        {
+          "key": "conclusion",
+          "name": "Conclusion",
+          "alternative_names": ["Concluding Remarks", "Summary and Conclusion", "Closing"],
+          "min_pages": 0.25,
+          "requirements": [
+            {"id": "conclusion_closes", "name": "Coherent Closing", "requirement": "Provides a concise closing that restates the contribution without introducing new claims.", "category": "content"}
+          ]
+        }
+      ]
+    }
+  ]
+}

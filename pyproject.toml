@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "disscheck"
+version = "0.1.0"
+description = "LLM-based dissertation compliance feedback: evaluate a draft against a handbook (optional) and report what to fix."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Aryeh Newman" }]
+keywords = ["dissertation", "thesis", "compliance", "llm", "feedback", "academic-writing"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Intended Audience :: Education",
+    "Topic :: Text Processing",
+]
+dependencies = [
+    "pymupdf>=1.24.0",
+    "python-dotenv>=1.0.0",
+    "openai>=1.0.0",
+    "anthropic>=0.20.0",
+    "google-generativeai>=0.5.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+disscheck = "disscheck.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["disscheck*"]
+
+[tool.setuptools.package-data]
+disscheck = ["defaults/*.json"]

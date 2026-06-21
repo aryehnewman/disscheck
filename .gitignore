@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+
+# Environment / secrets
+.env
+.venv/
+venv/
+
+# Tool outputs
+*.requirements.json
+results/
+*.eval.json
+ratings*.csv
+ratings*.json
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+
+# Keep the bundled defaults (they are package data, not a parse cache)
+!disscheck/defaults/*.requirements.json
