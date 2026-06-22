@@ -206,6 +206,15 @@ _CHAPTER_PATTERN_STRICT = re.compile(r'Chapter\s*(\d+)\s*[–—\-]', re.IGNOREC
 # Fallback: bare "Chapter N" (used only if the strict form finds nothing).
 _CHAPTER_PATTERN_LOOSE = re.compile(r'\bChapter\s*(\d+)\b', re.IGNORECASE)
 
+# Standalone back-matter headings. The last chapter has no following "Chapter N"
+# boundary, so it would otherwise run to EOF and absorb the reference list and
+# appendices -- inflating its length and citation count. Trimming at the first
+# of these headings keeps back matter out of the final chapter's text.
+_BACK_MATTER_PATTERN = re.compile(
+    r'\n[ \t]*(?:References|Bibliography|Works\s+Cited|Appendices|Appendix(?:\s+[A-Z0-9]+)?)[ \t]*\n',
+    re.IGNORECASE,
+)
+
 
 class PDFContentLoader:
     """Load and extract chapter/section-aware text from a PDF using PyMuPDF.
@@ -286,7 +295,15 @@ class PDFContentLoader:
         start_page = boundaries[chapter_num]
         later = [c for c in boundaries if c > chapter_num]
         end_page = boundaries[min(later)] if later else len(self._pages)
-        return self.get_page_range_text(start_page, end_page)
+        text = self.get_page_range_text(start_page, end_page)
+
+        # The last chapter runs to EOF; drop any trailing References/Appendices
+        # so back matter isn't counted as part of the chapter's content.
+        if not later:
+            m = _BACK_MATTER_PATTERN.search(text)
+            if m:
+                text = text[: m.start()]
+        return text
 
     def get_section_text(self, section_name: str, chapter_num: int = None) -> str:
         """Extract a named section's text (optionally scoped to one chapter)."""
