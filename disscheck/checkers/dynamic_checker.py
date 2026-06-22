@@ -187,7 +187,7 @@ RESPOND WITH ONLY THIS JSON:
         print(f"\nDocument: {self.pdf_path.name}")
 
         if not self.chapter_content:
-            print(f"\n  [!] Chapter {ch_num} not found in document")
+            print(f"\n  ⚠️  Chapter {ch_num} not found in document")
             self.results.append(CheckResult(
                 rule=f"Chapter {ch_num}: {ch_title}",
                 status=Status.WARNING,
@@ -197,7 +197,7 @@ RESPOND WITH ONLY THIS JSON:
             return self.results
 
         if not self.llm.available:
-            print("\n  [!] LLM not available - skipping checks")
+            print("\n  ⚠️  LLM not available - skipping checks")
             return self.results
 
         print(f"\n  LLM: {self.llm.model_id}")
@@ -209,7 +209,7 @@ RESPOND WITH ONLY THIS JSON:
             print(f"{'-' * 70}")
 
             if not section_content:
-                print("  [!] Section not found in document")
+                print("  ⚠️  Section not found in document")
                 self.results.append(CheckResult(
                     rule=f"Ch{ch_num}: {section_spec.name}",
                     status=Status.WARNING,
@@ -237,11 +237,11 @@ RESPOND WITH ONLY THIS JSON:
                     grade = r.get("grade", None)
 
                     if status_str == "PASS":
-                        status, icon = Status.PASS, "[PASS]"
+                        status, icon = Status.PASS, "✅"
                     elif status_str == "WARN":
-                        status, icon = Status.WARNING, "[WARN]"
+                        status, icon = Status.WARNING, "⚠️"
                     else:
-                        status, icon = Status.FAIL, "[FAIL]"
+                        status, icon = Status.FAIL, "❌"
 
                     grade_str = f" [{grade}]" if grade is not None else ""
                     print(f"  {icon}{grade_str} {check_name}")
@@ -263,7 +263,7 @@ RESPOND WITH ONLY THIS JSON:
                         details=details,
                     ))
             else:
-                print("  [!] LLM evaluation failed")
+                print("  ⚠️  LLM evaluation failed")
                 self.results.append(CheckResult(
                     rule=f"Ch{ch_num}: {section_spec.name}",
                     status=Status.WARNING,
@@ -282,9 +282,9 @@ RESPOND WITH ONLY THIS JSON:
         failed = sum(1 for r in self.results if r.status == Status.FAIL)
         warned = sum(1 for r in self.results if r.status == Status.WARNING)
         total = len(self.results)
-        print(f"\n  PASSED:   {passed}")
-        print(f"  FAILED:   {failed}")
-        print(f"  WARNINGS: {warned}")
+        print(f"\n  ✅ PASSED:   {passed}")
+        print(f"  ❌ FAILED:   {failed}")
+        print(f"  ⚠️  WARNINGS: {warned}")
         print(f"\n  Total: {total}")
         if total > 0:
             print(f"  Compliance: {(passed / total) * 100:.1f}%")

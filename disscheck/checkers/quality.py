@@ -68,11 +68,11 @@ class GeneralQualityChecker:
     def _parse_status(self, status_str: str):
         status_str = status_str.upper()
         if status_str == "PASS":
-            return Status.PASS, "[PASS]"
+            return Status.PASS, "✅"
         elif status_str == "WARN":
-            return Status.WARNING, "[WARN]"
+            return Status.WARNING, "⚠️"
         else:
-            return Status.FAIL, "[FAIL]"
+            return Status.FAIL, "❌"
 
     def _extract_chapter(self, chapter_num: int) -> str:
         return self.pdf_loader.get_chapter_text(chapter_num)
@@ -179,14 +179,18 @@ CONTEXT:
 Grading scale: 80-100 PASS, 60-79 WARN, below 60 FAIL. For WARN/FAIL always include a
 specific actionable "action". Be thorough but fair. Return valid JSON only."""
 
-        result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.2,
-                                        max_tokens=4000, thinking_budget=10000)
-        if not result_text:
-            return None
-        result = parse_json_response(result_text)
-        if result is None and os.environ.get("DEBUG_JSON"):
-            print(f"\n[DEBUG] Quality check raw response (first 500 chars):\n{repr(result_text[:500])}")
-        return result if isinstance(result, dict) else None
+        # Reasoning models occasionally return an empty or unparseable response;
+        # retry once so a transient blip doesn't become a hard "analysis failed".
+        for attempt in range(2):
+            result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.2,
+                                            max_tokens=8000, thinking_budget=10000)
+            result = parse_json_response(result_text) if result_text else None
+            if isinstance(result, dict):
+                return result
+            if result_text and os.environ.get("DEBUG_JSON"):
+                print(f"\n[DEBUG] Quality check raw response attempt {attempt + 1} "
+                      f"(first 500 chars):\n{repr(result_text[:500])}")
+        return None
 
     # ------------------------------------------------------------------
     # committee review pass
@@ -261,14 +265,18 @@ As committee chair, evaluate each criterion. Think: "Would this pass at a top-ti
 
 Be rigorous, specific, and constructive."""
 
-        result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.3,
-                                        max_tokens=6000, thinking_budget=10000)
-        if not result_text:
-            return {"error": "No response from LLM"}
-        result = parse_json_response(result_text)
+        # Retry once on an empty/unparseable response (same rationale as above).
+        result = None
+        for attempt in range(2):
+            result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.3,
+                                            max_tokens=8000, thinking_budget=10000)
+            result = parse_json_response(result_text) if result_text else None
+            if isinstance(result, dict):
+                break
+            if result_text and os.environ.get("DEBUG_JSON"):
+                print(f"\n[DEBUG] Committee raw response attempt {attempt + 1} "
+                      f"(first 500 chars):\n{repr(result_text[:500])}")
         if not isinstance(result, dict):
-            if os.environ.get("DEBUG_JSON"):
-                print(f"\n[DEBUG] Committee raw response (first 500 chars):\n{repr(result_text[:500])}")
             return {"error": "Failed to parse JSON response"}
         result["word_count"] = word_count
         result["citation_count"] = citation_count
@@ -307,7 +315,7 @@ Be rigorous, specific, and constructive."""
             print(f"{'-' * 70}")
 
             if not chapter_content:
-                print("  [!] Chapter not found in document")
+                print("  ⚠️  Chapter not found in document")
                 continue
 
             word_count = count_words(chapter_content)
@@ -318,7 +326,7 @@ Be rigorous, specific, and constructive."""
             if quality_results:
                 self._emit_quality_results(chapter_name, quality_results)
             else:
-                print("  [!] LLM analysis failed")
+                print("  ⚠️  LLM analysis failed")
                 self.add_result(f"{chapter_name}: Analysis Error", Status.WARNING, "LLM analysis failed")
 
             if self.config.enable_committee:
@@ -327,7 +335,7 @@ Be rigorous, specific, and constructive."""
                 if pub_results and "error" not in pub_results:
                     self._emit_committee_results(chapter_name, pub_results)
                 else:
-                    print("  [!] Committee review failed")
+                    print("  ⚠️  Committee review failed")
 
         self._print_summary()
         return self.results
@@ -389,7 +397,7 @@ Be rigorous, specific, and constructive."""
 
             if status_str == "N/A":
                 # Not applicable to this section type; record nothing.
-                print(f"  [N/A] {label}")
+                print(f"  ➖ {label}")
                 continue
             status, icon = self._parse_status(status_str)
             grade_str = f" [{grade}]" if grade is not None else ""
@@ -410,7 +418,7 @@ Be rigorous, specific, and constructive."""
             overall_grade = verdict.get("overall_grade")
             chair_statement = verdict.get("chair_statement", "No statement")
             grade_str = f" [{overall_grade}]" if overall_grade else ""
-            print(f"\n  CHAIR'S VERDICT:{grade_str} {verdict_status}")
+            print(f"\n  🎓 CHAIR'S VERDICT:{grade_str} {verdict_status}")
             print(f"      > {wrap_text(chair_statement, indent='        ')}")
 
     def _print_summary(self):
@@ -421,9 +429,9 @@ Be rigorous, specific, and constructive."""
         fail_count = sum(1 for r in self.results if r.status == Status.FAIL)
         warning_count = sum(1 for r in self.results if r.status == Status.WARNING)
         total = len(self.results)
-        print(f"\n  PASSED:   {pass_count}")
-        print(f"  FAILED:   {fail_count}")
-        print(f"  WARNINGS: {warning_count}")
+        print(f"\n  ✅ PASSED:   {pass_count}")
+        print(f"  ❌ FAILED:   {fail_count}")
+        print(f"  ⚠️  WARNINGS: {warning_count}")
         print(f"\n  Total Checks: {total}")
         if total > 0:
             print(f"  Quality Rate: {(pass_count / total) * 100:.1f}%")
@@ -433,5 +441,5 @@ Be rigorous, specific, and constructive."""
             print("-" * 70)
             for r in self.results:
                 if r.status == Status.FAIL:
-                    print(f"  [FAIL] {r.rule}")
-                    print(f"     -> {r.message}")
+                    print(f"  ❌ {r.rule}")
+                    print(f"     → {r.message}")

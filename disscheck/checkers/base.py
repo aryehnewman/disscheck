@@ -195,9 +195,14 @@ def parse_json_response(text: str):
 # PDF content loading
 # ---------------------------------------------------------------------------
 
-# Primary heading pattern: "Chapter N" followed by a separator (dash/colon).
-# This is the most reliable form and avoids many table-of-contents false hits.
-_CHAPTER_PATTERN_STRICT = re.compile(r'Chapter\s*(\d+)\s*[–—\-:]', re.IGNORECASE)
+# Primary heading pattern: "Chapter N" followed by a DASH separator (en/em/hyphen).
+# Real chapter headings in LaTeX-compiled PDFs read "Chapter 1 - Introduction"
+# (dash), whereas the table of contents lists them as "Chapter 1: Introduction"
+# (colon). Matching the dash but NOT the colon is what skips the TOC and locks
+# onto the real chapter bodies. Including ':' here is a known footgun: it makes
+# detection latch onto the first TOC entry instead, so every chapter resolves to
+# the first few pages of the document.
+_CHAPTER_PATTERN_STRICT = re.compile(r'Chapter\s*(\d+)\s*[–—\-]', re.IGNORECASE)
 # Fallback: bare "Chapter N" (used only if the strict form finds nothing).
 _CHAPTER_PATTERN_LOOSE = re.compile(r'\bChapter\s*(\d+)\b', re.IGNORECASE)
 

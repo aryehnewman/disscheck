@@ -281,13 +281,15 @@ def print_evaluation(result: EvaluationResult):
     if result.chapters:
         print(f"\n{'-' * 70}\nCHAPTER SCORES\n{'-' * 70}")
         for ch in result.chapters:
-            tag = "PASS" if ch.grade >= 80 else ("WARN" if ch.grade >= 60 else "FAIL")
-            print(f"  [{tag}] {ch.title}: {ch.grade:.1f}/100 ({ch.compliance_rate:.0%} compliance)")
+            icon = "✅" if ch.grade >= 80 else ("⚠️" if ch.grade >= 60 else "❌")
+            print(f"  {icon} {ch.title}: {ch.grade:.1f}/100 ({ch.compliance_rate:.0%} compliance)")
 
     if result.quality_scores:
         print(f"\n{'-' * 70}\nQUALITY SCORES\n{'-' * 70}")
+        _qi = {"PASS": "✅", "WARNING": "⚠️", "WARN": "⚠️", "FAIL": "❌"}
         for category, data in result.quality_scores.items():
-            print(f"  [{data.get('status', 'UNKNOWN')}] {category}: {data.get('grade', 0)}/100")
+            st = data.get("status", "UNKNOWN")
+            print(f"  {_qi.get(st, '•')} {category}: {data.get('grade', 0)}/100")
 
     print(f"\n{'=' * 70}")
     print(f"  OVERALL GRADE: {result.overall_grade:.1f}/100")
@@ -295,14 +297,16 @@ def print_evaluation(result: EvaluationResult):
 
     if result.verdict:
         v = result.verdict
-        print(f"\n  VERDICT: {v.status}")
+        _vi = {"PASS": "🎉", "REVISE": "⚠️", "FAIL": "❌"}
+        print(f"\n  {_vi.get(v.status, '•')} VERDICT: {v.status}")
         print(f"  {v.summary}")
         if v.priority_actions:
             print(f"\n{'-' * 70}\nPRIORITY ACTIONS\n{'-' * 70}")
+            _si = {"critical": "🔴", "major": "🟠", "minor": "🔵"}
             for a in v.priority_actions[:10]:
-                print(f"  [{a.severity.upper()}] {a.section}")
+                print(f"  {_si.get(a.severity, '•')} [{a.severity.upper()}] {a.section}")
                 if a.action:
-                    print(f"     -> {a.action}")
+                    print(f"     → {a.action}")
         if v.strengths:
             print(f"\n  Strengths: {', '.join(v.strengths)}")
     print("\n" + "=" * 70)

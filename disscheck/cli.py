@@ -64,6 +64,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None):
+    # Emoji/Unicode status icons must not crash on a Windows console (cp1252).
+    # Force UTF-8 on the output streams where supported (Python 3.7+).
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
     args = build_parser().parse_args(argv)
 
     draft = Path(args.draft)
@@ -98,7 +106,7 @@ def main(argv=None):
             print(f"Summary: {result.verdict.summary}")
             critical = [a for a in result.verdict.priority_actions if a.severity == "critical"]
             if critical:
-                print(f"\nCritical issues ({len(critical)}):")
+                print(f"\n🔴 Critical issues ({len(critical)}):")
                 for a in critical[:5]:
                     print(f"  - {a.section}: {a.action}")
         print(f"\nDuration: {result.duration_seconds}s")

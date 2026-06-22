@@ -53,7 +53,7 @@
         {
           "key": "purpose",
           "name": "Purpose of the Study",
-          "alternative_names": ["Purpose", "Purpose Statement", "Aim of the Study"],
+          "alternative_names": ["Purpose", "Purpose Statement", "Statement of Purpose", "Aim of the Study"],
           "min_pages": 0.25,
           "requirements": [
             {"id": "purpose_stated", "name": "Purpose Stated", "requirement": "States the purpose of the study clearly and concisely, aligned with the problem.", "category": "content"},
@@ -84,7 +84,7 @@
         {
           "key": "definitions",
           "name": "Definition of Terms",
-          "alternative_names": ["Definitions", "Key Terms", "Definition of Key Terms", "Terminology"],
+          "alternative_names": ["Definitions", "Key Terms", "Definition of Key Terms", "Terminology", "List of Terms", "Glossary"],
           "min_pages": null,
           "requirements": [
             {"id": "terms_defined", "name": "Key Terms Defined", "requirement": "Defines specialized or potentially ambiguous terms used throughout the dissertation.", "category": "content"}
