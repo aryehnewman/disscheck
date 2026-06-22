@@ -233,6 +233,7 @@ class PDFContentLoader:
         self._full_text: Optional[str] = None
         self._pages: Optional[List[str]] = None
         self._chapter_boundaries: Optional[Dict[int, int]] = None
+        self._outline: Optional[List] = None  # list of (level, title)
 
     def _load_pdf(self):
         if self._pages is not None:
@@ -246,8 +247,29 @@ class PDFContentLoader:
         doc = fitz.open(self.pdf_path)
         for page in doc:
             self._pages.append(page.get_text() or "")
+        # Capture the PDF outline/bookmarks (LaTeX/Word emit these) with their
+        # nesting level. These are the document's real headings, used -- with
+        # level awareness -- as section boundaries so a section stops at the next
+        # heading of the same or higher level (and thus keeps its own subsections).
+        try:
+            self._outline = [
+                (level, (title or "").strip())
+                for (level, title, _page) in doc.get_toc()
+                if (title or "").strip()
+            ]
+        except Exception:  # noqa: BLE001 - no/malformed outline is fine
+            self._outline = []
         doc.close()
         self._full_text = "\n\n".join(self._pages)
+
+    def get_outline(self) -> List:
+        """The PDF outline as a list of ``(level, title)`` (empty if none)."""
+        self._load_pdf()
+        return self._outline or []
+
+    def get_outline_titles(self) -> List[str]:
+        """Heading titles from the PDF outline/bookmarks (empty if none)."""
+        return [title for _level, title in self.get_outline()]
 
     def get_full_text(self) -> str:
         self._load_pdf()

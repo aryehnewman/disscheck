@@ -79,13 +79,45 @@ class DynamicChapterChecker:
             all_section_names.append(s.name)
             all_section_names.extend(s.alternative_names)
         all_section_names.append("Chapter")
+        # Also treat the document's real outline/bookmark headings as section
+        # boundaries. Without this, a section runs until the next *rubric-named*
+        # heading -- so when the rubric's wording doesn't match the document's
+        # (common when checking against a generic handbook), one section absorbs
+        # several later ones (e.g. a 2-page "Rationale" reported as 25 pages).
+        #
+        # Use the outline's nesting level: only headings at the SAME level or
+        # higher than this section terminate it, so the section keeps its own
+        # (deeper) subsections. If the heading isn't in the outline, fall back to
+        # treating every outline heading as a boundary.
+        outline = self.pdf_loader.get_outline()  # list of (level, title)
+
+        def _norm(t: str) -> str:
+            return re.sub(r"[^a-z0-9]", "", t.lower())
+
+        heading_norm = _norm(heading)
+        heading_level = next((lvl for lvl, title in outline if _norm(title) == heading_norm), None)
+        if heading_level is not None:
+            all_section_names.extend(t for lvl, t in outline if lvl <= heading_level)
+        else:
+            all_section_names.extend(t for _lvl, t in outline)
 
         other_headings = [s for s in all_section_names if s.lower() != heading.lower()]
         if not other_headings:
             return self.chapter_content[start_pos:]
 
-        major_pattern = "|".join(re.escape(s) for s in other_headings)
-        next_heading = re.compile(rf'\n\s*(?:{major_pattern})\s*\n', re.IGNORECASE)
+        # De-duplicate (case-insensitive) and drop empties for a tidy pattern.
+        seen = set()
+        unique_headings = []
+        for s in other_headings:
+            k = s.lower().strip()
+            if k and k not in seen:
+                seen.add(k)
+                unique_headings.append(s)
+
+        major_pattern = "|".join(re.escape(s) for s in unique_headings)
+        # Allow an optional section number prefix (e.g. "3.3 ") on the heading line.
+        next_heading = re.compile(
+            rf'\n\s*(?:\d+\.\d+(?:\.\d+)?\s+)?(?:{major_pattern})\s*\n', re.IGNORECASE)
         remaining = self.chapter_content[start_pos:]
         next_match = next_heading.search(remaining)
         return remaining[: next_match.start()] if next_match else remaining
