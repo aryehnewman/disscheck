@@ -164,8 +164,14 @@ RESPOND WITH ONLY THIS JSON:
   {{"check": "Requirement Name", "status": "PASS", "grade": 85, "reason": "Explanation", "action": ""}}
 ]"""
 
-        result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.1, max_tokens=3000)
-        parsed = parse_json_response(result_text)
+        # Retry once on an empty/unparseable response so a transient LLM blip
+        # doesn't drop the whole section to "evaluation failed".
+        parsed = None
+        for _attempt in range(2):
+            result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.1, max_tokens=3000)
+            parsed = parse_json_response(result_text)
+            if parsed is not None:
+                break
         if parsed is None:
             return []
         if isinstance(parsed, dict):
