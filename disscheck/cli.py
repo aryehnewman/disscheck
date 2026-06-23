@@ -65,10 +65,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv=None):
     # Emoji/Unicode status icons must not crash on a Windows console (cp1252).
-    # Force UTF-8 on the output streams where supported (Python 3.7+).
+    # Force UTF-8 on the output streams where supported (Python 3.7+). Also make
+    # them line-buffered so progress streams live even when stdout is redirected
+    # to a file or pipe (otherwise it block-buffers and nothing appears until the
+    # process exits -- opaque during long background runs).
     for _stream in (sys.stdout, sys.stderr):
         try:
-            _stream.reconfigure(encoding="utf-8", errors="replace")
+            _stream.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
         except (AttributeError, ValueError):
             pass
 

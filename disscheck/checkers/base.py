@@ -369,8 +369,15 @@ class PDFContentLoader:
         """Extract a named section's text (optionally scoped to one chapter)."""
         text = self.get_chapter_text(chapter_num) if chapter_num else self.get_full_text()
 
+        # Match the section name at the start of a heading line, allowing a
+        # short trailing remainder so combined headings such as "Research
+        # Questions and Theoretical Foundation" still match the rubric's
+        # "Research Questions". Forbidding a period in that remainder keeps the
+        # pattern from latching onto a prose sentence that merely begins with
+        # the section name.
         section_pattern = re.compile(
-            rf'(?:^|\n)\s*(?:\d+\.\d+\s+)?{re.escape(section_name)}\s*\n',
+            rf'(?:^|\n)[ \t]*(?:\d+(?:\.\d+)*[ \t.]+)?'
+            rf'{re.escape(section_name)}\b[^\n.]{{0,55}}\n',
             re.IGNORECASE,
         )
         match = section_pattern.search(text)

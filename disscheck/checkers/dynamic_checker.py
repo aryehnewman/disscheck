@@ -65,8 +65,14 @@ class DynamicChapterChecker:
         return sections
 
     def _extract_section_by_heading(self, heading: str) -> str:
+        # Match the heading at the start of a line, allowing a short trailing
+        # remainder so combined headings (e.g. "Research Questions and
+        # Theoretical Foundation") still match the rubric's "Research Questions".
+        # Forbidding a period in that remainder avoids latching onto a prose
+        # sentence that merely begins with the heading text.
         pattern = re.compile(
-            rf'(?:^|\n)\s*(?:\d+\.\d+\s+)?{re.escape(heading)}\s*\n',
+            rf'(?:^|\n)[ \t]*(?:\d+(?:\.\d+)*[ \t.]+)?'
+            rf'{re.escape(heading)}\b[^\n.]{{0,55}}\n',
             re.IGNORECASE,
         )
         match = pattern.search(self.chapter_content)
@@ -141,8 +147,20 @@ class DynamicChapterChecker:
         )
 
     def _llm_evaluate_section(self, section_spec: SectionSpec, section_content: str,
-                              words: int, pages: float, citations: int) -> List[Dict]:
+                              words: int, pages: float, citations: int,
+                              fallback: bool = False) -> List[Dict]:
         if not self.llm.available or not section_spec.requirements:
+            return []
+
+        # Under the whole-chapter fallback the text is the entire chapter, not the
+        # named subsection, so "section length" requirements are meaningless and
+        # score as noise (false fails for a missing section, false passes for one
+        # that does not exist). Skip them rather than evaluate them.
+        requirements = section_spec.requirements
+        if fallback:
+            requirements = [r for r in requirements
+                            if getattr(r, "category", "content") != "length"]
+        if not requirements:
             return []
 
         max_chars = self.config.max_section_chars
@@ -150,7 +168,7 @@ class DynamicChapterChecker:
             section_content = section_content[:max_chars] + "\n\n[... content truncated for analysis ...]"
 
         checks_list = "\n".join(
-            f"- {r.name}: {r.requirement}" for r in section_spec.requirements
+            f"- {r.name}: {r.requirement}" for r in requirements
         )
         stats_str = (
             f"\nSECTION STATISTICS (pre-calculated, use these for length checks):\n"
@@ -158,17 +176,32 @@ class DynamicChapterChecker:
             f"- Estimated pages: {pages:.1f} pages\n"
             f"- Citations: {citations}\n"
         )
+        if fallback:
+            header = (
+                f'The dissertation has no section explicitly titled '
+                f'"{section_spec.name}". The text below is the FULL CHAPTER. Decide '
+                f'whether each requirement is satisfied anywhere in it: a requirement '
+                f'is met if the chapter addresses it, even under a different heading or '
+                f'none at all. Only FAIL a requirement if the chapter genuinely does '
+                f'not address it. The statistics are for the whole chapter, so do not '
+                f'fail length requirements for being long.'
+            )
+            content_label = "FULL CHAPTER CONTENT"
+        else:
+            header = f"SECTION: {section_spec.name}"
+            content_label = "SECTION CONTENT"
+
         system_prompt = self._build_system_prompt()
-        user_prompt = f"""Evaluate this dissertation section against the following requirements.
+        user_prompt = f"""Evaluate this dissertation against the following requirements.
 For each check, respond with PASS, WARN, or FAIL, a numeric grade (0-100), and a brief reason.
 
-SECTION: {section_spec.name}
+{header}
 {stats_str}
 
 REQUIREMENTS TO CHECK:
 {checks_list}
 
-SECTION CONTENT:
+{content_label}:
 {section_content}
 
 IMPORTANT:
@@ -242,19 +275,19 @@ RESPOND WITH ONLY THIS JSON:
 
         for section_spec in self.chapter_spec.sections:
             section_content = self.sections.get(section_spec.key, "")
+            fallback = False
+            if not section_content:
+                # Heading not found. Rather than scoring a false "not found",
+                # evaluate the requirements against the whole chapter and let the
+                # LLM decide whether the content appears anywhere in it.
+                section_content = self.chapter_content
+                fallback = True
+
             print(f"\n{'-' * 70}")
             print(f"  {section_spec.name.upper()}")
             print(f"{'-' * 70}")
-
-            if not section_content:
-                print("  ⚠️  Section not found in document")
-                self.results.append(CheckResult(
-                    rule=f"Ch{ch_num}: {section_spec.name}",
-                    status=Status.WARNING,
-                    message="Section not found",
-                    category=category,
-                ))
-                continue
+            if fallback:
+                print("  (heading not found; evaluating against the full chapter)")
 
             words = count_words(section_content)
             pages = estimate_pages(section_content, self.config.words_per_page)
@@ -264,7 +297,7 @@ RESPOND WITH ONLY THIS JSON:
             print(f"  {cites} citations")
             print(f"  Evaluating {len(section_spec.requirements)} requirements...")
 
-            llm_results = self._llm_evaluate_section(section_spec, section_content, words, pages, cites)
+            llm_results = self._llm_evaluate_section(section_spec, section_content, words, pages, cites, fallback)
             if llm_results:
                 print()
                 for r in llm_results:
@@ -292,6 +325,8 @@ RESPOND WITH ONLY THIS JSON:
                         details["grade"] = grade
                     if action:
                         details["action"] = action
+                    if fallback:
+                        details["fallback"] = True
 
                     self.results.append(CheckResult(
                         rule=f"Ch{ch_num}: {section_spec.name} - {check_name}",
