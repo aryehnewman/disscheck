@@ -191,6 +191,13 @@ class HandbookParser:
         print("  Extracting formatting rules...")
         formatting = self._extract_formatting_rules(full_text[:20000])
 
+        # Guard against the structure pass silently dropping a standard chapter
+        # (e.g. Chapter 1): backfill any missing doctoral chapter from the bundled
+        # generic rubric so no chapter goes unevaluated.
+        n_parsed = len(chapters)
+        chapters = self._backfill_missing_chapters(chapters)
+        source = "merged" if len(chapters) > n_parsed else "handbook"
+
         self._requirements = HandbookRequirements(
             university_name=structure.get("university_name", "Unknown University"),
             program_name=structure.get("program_name", "Unknown Program"),
@@ -199,10 +206,39 @@ class HandbookParser:
             chapters=chapters,
             formatting=formatting or FormattingSpec(),
             general_requirements=structure.get("general_requirements", []),
-            source="handbook",
+            source=source,
             _source_hash=source_hash,
         )
         return self._requirements
+
+    def _backfill_missing_chapters(self, chapters: List[ChapterSpec]) -> List[ChapterSpec]:
+        """Ensure the standard doctoral chapters 1-5 are present.
+
+        The structure-discovery pass occasionally omits a chapter (observed:
+        Chapter 1), which would otherwise leave that chapter silently
+        unevaluated. Any missing chapter is filled from the bundled generic
+        rubric and the chapters are returned in order.
+        """
+        present = {c.number for c in chapters}
+        missing = [n for n in (1, 2, 3, 4, 5) if n not in present]
+        if not missing:
+            return chapters
+
+        defaults_path = (Path(__file__).resolve().parent.parent /
+                         "defaults" / "generic_dissertation.requirements.json")
+        try:
+            generic = HandbookRequirements.load(str(defaults_path))
+        except Exception:  # noqa: BLE001 - defaults missing/unreadable is non-fatal
+            return chapters
+
+        by_num = {c.number: c for c in generic.chapters}
+        for n in missing:
+            if n in by_num:
+                print(f"  Backfilling missing Chapter {n} "
+                      f"({by_num[n].title}) from the generic rubric")
+                chapters.append(by_num[n])
+        chapters.sort(key=lambda c: c.number)
+        return chapters
 
     def _find_chapter_handbook_text(self, full_text: str, ch_info: dict) -> str:
         """Find handbook text relevant to a chapter (last match = real requirements)."""

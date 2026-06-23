@@ -165,7 +165,17 @@ class DynamicChapterChecker:
 
         max_chars = self.config.max_section_chars
         if len(section_content) > max_chars:
-            section_content = section_content[:max_chars] + "\n\n[... content truncated for analysis ...]"
+            if fallback:
+                # Whole-chapter fallback: keep the head AND the tail so that
+                # end-of-chapter requirements (a summary, a transition to the
+                # next chapter) stay visible instead of being silently cut off.
+                head = section_content[: int(max_chars * 0.7)]
+                tail = section_content[-int(max_chars * 0.3):]
+                section_content = (head +
+                                   "\n\n[... middle of chapter omitted for length ...]\n\n" +
+                                   tail)
+            else:
+                section_content = section_content[:max_chars] + "\n\n[... content truncated for analysis ...]"
 
         checks_list = "\n".join(
             f"- {r.name}: {r.requirement}" for r in requirements
