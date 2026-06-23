@@ -233,7 +233,8 @@ class PDFContentLoader:
         self._full_text: Optional[str] = None
         self._pages: Optional[List[str]] = None
         self._chapter_boundaries: Optional[Dict[int, int]] = None
-        self._outline: Optional[List] = None  # list of (level, title)
+        self._outline: Optional[List] = None       # list of (level, title)
+        self._outline_full: Optional[List] = None  # list of (level, title, page0)
 
     def _load_pdf(self):
         if self._pages is not None:
@@ -252,13 +253,18 @@ class PDFContentLoader:
         # level awareness -- as section boundaries so a section stops at the next
         # heading of the same or higher level (and thus keeps its own subsections).
         try:
-            self._outline = [
-                (level, (title or "").strip())
-                for (level, title, _page) in doc.get_toc()
-                if (title or "").strip()
-            ]
+            self._outline = []
+            self._outline_full = []
+            for (level, title, page) in doc.get_toc():
+                t = (title or "").strip()
+                if not t:
+                    continue
+                self._outline.append((level, t))
+                # PyMuPDF outline pages are 1-based; store a 0-based index.
+                self._outline_full.append((level, t, max(0, page - 1)))
         except Exception:  # noqa: BLE001 - no/malformed outline is fine
             self._outline = []
+            self._outline_full = []
         doc.close()
         self._full_text = "\n\n".join(self._pages)
 
@@ -290,20 +296,52 @@ class PDFContentLoader:
 
         self._load_pdf()
 
-        def scan(pattern: re.Pattern) -> Dict[int, int]:
+        # An explicit custom pattern overrides everything (simple page scan).
+        if self._custom_pattern is not None:
             found: Dict[int, int] = {}
             for page_idx, page_text in enumerate(self._pages):
-                for match in pattern.findall(page_text):
-                    num = int(match)
-                    if num not in found:
-                        found[num] = page_idx
-            return found
+                for match in self._custom_pattern.findall(page_text):
+                    found.setdefault(int(match), page_idx)
+            self._chapter_boundaries = found
+            return self._chapter_boundaries
 
-        pattern = self._custom_pattern or _CHAPTER_PATTERN_STRICT
-        boundaries = scan(pattern)
-        if not boundaries and self._custom_pattern is None:
-            # Fall back to the looser pattern for non-LaTeX PDFs.
-            boundaries = scan(_CHAPTER_PATTERN_LOOSE)
+        # 1) Prefer the PDF outline/bookmarks: they list the real chapter
+        # headings with correct page numbers, skipping the table of contents.
+        outline_bounds: Dict[int, int] = {}
+        for _level, title, page0 in (self._outline_full or []):
+            m = _CHAPTER_PATTERN_LOOSE.search(title)
+            if m:
+                outline_bounds.setdefault(int(m.group(1)), page0)
+        if outline_bounds:
+            self._chapter_boundaries = outline_bounds
+            return self._chapter_boundaries
+
+        # 2) No usable outline: scan page text, but skip the table of contents
+        # and match only a "Chapter N" that begins a line. This avoids the TOC
+        # (whose pages list every chapter at once, with dotted leaders and page
+        # numbers) and inline mentions such as "see Chapter 3".
+        def looks_like_toc(text: str) -> bool:
+            if "table of contents" in text.lower():
+                return True
+            return len(re.findall(r"\.{4,}\s*\d+", text)) >= 5
+
+        heading_line = re.compile(r"^\s*Chapter\s+(\d+)\b", re.IGNORECASE)
+        boundaries: Dict[int, int] = {}
+        for page_idx, page_text in enumerate(self._pages):
+            if looks_like_toc(page_text):
+                continue
+            for line in page_text.splitlines():
+                if re.search(r"\.{4,}", line):   # residual dotted-leader line
+                    continue
+                m = heading_line.match(line)
+                if m:
+                    boundaries.setdefault(int(m.group(1)), page_idx)
+
+        # 3) Last resort: the original loose page-level scan.
+        if not boundaries:
+            for page_idx, page_text in enumerate(self._pages):
+                for match in _CHAPTER_PATTERN_LOOSE.findall(page_text):
+                    boundaries.setdefault(int(match), page_idx)
 
         self._chapter_boundaries = boundaries
         return self._chapter_boundaries
