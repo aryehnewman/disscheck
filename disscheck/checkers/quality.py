@@ -204,7 +204,7 @@ specific actionable "action". Be thorough but fair. Return valid JSON only."""
         # retry once so a transient blip doesn't become a hard "analysis failed".
         for attempt in range(2):
             result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.2,
-                                            max_tokens=8000, thinking_budget=10000)
+                                            max_tokens=8000, thinking_budget=self.config.thinking_tokens(10000))
             result = parse_json_response(result_text) if result_text else None
             if isinstance(result, dict):
                 return result
@@ -287,7 +287,7 @@ Judge against a typical doctoral dissertation, not an elite program. In every as
         result = None
         for attempt in range(2):
             result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.3,
-                                            max_tokens=8000, thinking_budget=10000)
+                                            max_tokens=8000, thinking_budget=self.config.thinking_tokens(10000))
             result = parse_json_response(result_text) if result_text else None
             if isinstance(result, dict):
                 break
@@ -435,7 +435,7 @@ Judge against a typical doctoral dissertation, not an elite program. In every as
         result = None
         for attempt in range(2):
             result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.3,
-                                            max_tokens=8000, thinking_budget=10000)
+                                            max_tokens=8000, thinking_budget=self.config.thinking_tokens(10000))
             result = parse_json_response(result_text) if result_text else None
             if isinstance(result, dict):
                 break

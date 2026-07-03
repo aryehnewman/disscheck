@@ -231,6 +231,65 @@ def test_review_workbook_build(tmp_path):
     assert verdicts == {"PASS", "FAIL"}
 
 
+# --- multi-model / thinking variants ---------------------------------------
+
+def test_model_registry_and_thinking():
+    from disscheck.config import DEFAULT_MODELS, get_available_providers
+    # OpenAI-compatible vendors carry a base_url; Fable reuses the Anthropic key.
+    for key in ("chatgpt", "claude", "gemini", "fable", "grok", "deepseek", "qwen", "glm"):
+        assert key in DEFAULT_MODELS
+    assert DEFAULT_MODELS["grok"].base_url and DEFAULT_MODELS["grok"].env_key == "XAI_API_KEY"
+    assert DEFAULT_MODELS["fable"].provider == "anthropic"
+    assert DEFAULT_MODELS["deepseek"].provider == "openai" and DEFAULT_MODELS["deepseek"].base_url
+
+    cfg = Config()
+    assert cfg.thinking_tokens(10000) == 10000          # None -> call-site default
+    assert Config(thinking_budget=0).thinking_tokens(10000) == 0        # off
+    assert Config(thinking_budget=16000).thinking_tokens(10000) == 16000  # high
+
+    avail = get_available_providers()          # keyed by model, not provider
+    assert set(avail) == set(DEFAULT_MODELS) and all(isinstance(v, bool) for v in avail.values())
+
+
+def test_run_variant_parsing():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "run_variants", REPO_ROOT / "scripts" / "run_variants.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.parse_variant("gemini") == ("gemini", None, "gemini")
+    assert mod.parse_variant("fable:high") == ("fable", 16000, "fable-high")
+    assert mod.parse_variant("fable:off") == ("fable", 0, "fable-off")
+
+
+def test_divergence_report(tmp_path):
+    pytest.importorskip("openpyxl")
+    from disscheck.reporting.divergence import extract_metrics, build_divergence
+    ev_a = {"overall_grade": 82.0, "overall_compliance_rate": 0.7,
+            "verdict": {"status": "REVISE"},
+            "chapters": [{"number": 1, "grade": 80.0}],
+            "quality_scores": {"grammar": {"grade": 90}}}
+    ev_b = {"overall_grade": 61.0, "overall_compliance_rate": 0.5,
+            "verdict": {"status": "FAIL"},
+            "chapters": [{"number": 1, "grade": 55.0}],
+            "quality_scores": {"grammar": {"grade": 70}}}
+    m = extract_metrics(ev_a)
+    assert m["Overall grade"] == 82.0 and m["Ch1 grade"] == 80.0 and m["Grammar"] == 90
+
+    out = tmp_path / "divergence.xlsx"
+    build_divergence([{"name": "Paper A",
+                       "variants": {"gemini": ev_a, "claude": ev_b}}], str(out))
+    from openpyxl import load_workbook
+    wb = load_workbook(out)
+    assert wb.sheetnames == ["Summary", "Paper A"]
+    ws = wb["Paper A"]
+    assert [c.value for c in ws[1]] == ["metric", "gemini", "claude", "spread"]
+    rows = {ws.cell(row=r, column=1).value: [ws.cell(row=r, column=c).value
+            for c in range(2, 5)] for r in range(2, ws.max_row + 1)}
+    assert rows["Overall grade"] == [82.0, 61.0, 21.0]     # spread = max-min
+    assert rows["Verdict"][2] == "DIFFER"                   # models disagree on verdict
+
+
 # --- real PDF chapter detection (only if the sample handbook is present) ---
 
 @pytest.mark.skipif(not EXAMPLES.exists() or not any(EXAMPLES.glob("*.pdf")),

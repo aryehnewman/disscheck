@@ -25,18 +25,38 @@ from typing import Dict, Optional
 
 @dataclass(frozen=True)
 class ModelSpec:
-    """A single LLM provider/model the tool can call."""
-    provider: str          # "openai" | "anthropic" | "google"
-    model_id: str          # provider-specific model identifier
-    env_key: str           # environment variable holding the API key
+    """A single LLM provider/model the tool can call.
+
+    ``provider`` names the SDK used to talk to it: "openai", "anthropic" or
+    "google". OpenAI-compatible vendors (xAI/Grok, DeepSeek, Qwen, GLM) reuse
+    the "openai" SDK with a ``base_url`` override, so several model keys can
+    share ``provider="openai"`` while differing by ``base_url`` and ``env_key``.
+    """
+    provider: str                    # "openai" | "anthropic" | "google"
+    model_id: str                    # provider-specific model identifier
+    env_key: str                     # environment variable holding the API key
+    base_url: Optional[str] = None   # OpenAI-compatible endpoint (else default)
 
 
-# Default model IDs. These mirror the originating project's choices; override
-# any of them with DISSCHECK_MODEL_ID_{CHATGPT,CLAUDE,GEMINI} or in code.
+# Default model IDs. Override any id with DISSCHECK_MODEL_ID_<KEY> (upper-cased
+# registry key, e.g. DISSCHECK_MODEL_ID_GROK) or in code -- the vendor model
+# names below are sensible defaults but drift over time, so confirm them.
 DEFAULT_MODELS: Dict[str, ModelSpec] = {
+    # Natively-supported SDKs.
     "chatgpt": ModelSpec("openai", "gpt-5.4", "OPENAI_API_KEY"),
     "claude": ModelSpec("anthropic", "claude-opus-4-6", "ANTHROPIC_API_KEY"),
     "gemini": ModelSpec("google", "gemini-3.1-pro-preview", "GOOGLE_API_KEY"),
+    # A Claude family model kept as its own key so it can be a distinct variant
+    # (e.g. for a thinking-budget ablation). Uses the same Anthropic key.
+    "fable": ModelSpec("anthropic", "claude-fable-5", "ANTHROPIC_API_KEY"),
+    # OpenAI-compatible vendors (same SDK, different base_url + key).
+    "grok": ModelSpec("openai", "grok-4", "XAI_API_KEY", "https://api.x.ai/v1"),
+    "deepseek": ModelSpec("openai", "deepseek-chat", "DEEPSEEK_API_KEY",
+                          "https://api.deepseek.com"),
+    "qwen": ModelSpec("openai", "qwen-max", "DASHSCOPE_API_KEY",
+                      "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
+    "glm": ModelSpec("openai", "glm-4.6", "ZHIPUAI_API_KEY",
+                     "https://open.bigmodel.cn/api/paas/v4"),
 }
 
 DEFAULT_MODEL = "gemini"
@@ -85,10 +105,23 @@ class Config:
     # --- max characters of section text sent to the LLM per call ---
     max_section_chars: int = 30000
 
+    # --- reasoning / "thinking" effort ---
+    # None  -> use each call site's built-in default budget (current behavior).
+    # 0     -> disable extended thinking entirely (a "low/off" variant).
+    # N     -> force this thinking-token budget everywhere (a "high" variant).
+    # Only the Anthropic path consumes this today; it's the knob for a
+    # thinking-effort ablation on one model (e.g. Fable high vs low).
+    thinking_budget: Optional[int] = None
+
     def model_spec(self, name: Optional[str] = None) -> ModelSpec:
         """Return the ModelSpec for ``name`` (or the configured default)."""
         key = name or self.model
         return self.models.get(key, self.models[DEFAULT_MODEL])
+
+    def thinking_tokens(self, default: int) -> Optional[int]:
+        """Resolve the thinking budget for a call whose built-in default is
+        ``default``: the configured override if set, else ``default``."""
+        return self.thinking_budget if self.thinking_budget is not None else default
 
     def year(self) -> int:
         """Resolve the year used in prompts (real current year unless pinned)."""
@@ -111,16 +144,13 @@ class Config:
           DISSCHECK_STYLE_GUIDE           citation/format style
         """
         models = dict(DEFAULT_MODELS)
-        for key, env in (
-            ("chatgpt", "DISSCHECK_MODEL_ID_CHATGPT"),
-            ("claude", "DISSCHECK_MODEL_ID_CLAUDE"),
-            ("gemini", "DISSCHECK_MODEL_ID_GEMINI"),
-        ):
-            override_id = os.environ.get(env)
+        # Any registry key can be re-pointed with DISSCHECK_MODEL_ID_<KEY>.
+        for key, base in list(models.items()):
+            override_id = os.environ.get(f"DISSCHECK_MODEL_ID_{key.upper()}")
             if override_id:
-                base = models[key]
-                models[key] = ModelSpec(base.provider, override_id, base.env_key)
+                models[key] = replace(base, model_id=override_id)
 
+        thinking_env = os.environ.get("DISSCHECK_THINKING_BUDGET")
         cfg = cls(
             model=os.environ.get("DISSCHECK_MODEL", DEFAULT_MODEL),
             models=models,
@@ -128,43 +158,42 @@ class Config:
             university_name=os.environ.get("DISSCHECK_UNIVERSITY_NAME", cls.university_name),
             field_name=os.environ.get("DISSCHECK_FIELD_NAME", cls.field_name),
             style_guide=os.environ.get("DISSCHECK_STYLE_GUIDE", cls.style_guide),
+            thinking_budget=int(thinking_env) if thinking_env not in (None, "") else None,
         )
         if overrides:
             cfg = replace(cfg, **overrides)
         return cfg
 
 
+# Import module name for each provider's SDK.
+_PROVIDER_SDK = {
+    "openai": "openai",
+    "anthropic": "anthropic",
+    "google": "google.generativeai",
+}
+
+
 def get_available_providers(config: Optional[Config] = None) -> Dict[str, bool]:
-    """Return which providers have both their SDK installed and an API key set."""
+    """Return which *model keys* are runnable: SDK installed AND API key set.
+
+    Keyed by registry key ("gemini", "claude", "grok", ...), not by provider,
+    because the OpenAI-compatible vendors share the "openai" SDK yet each needs
+    its own key and endpoint.
+    """
+    import importlib
     config = config or Config()
+    sdk_ok: Dict[str, bool] = {}
     available: Dict[str, bool] = {}
-
-    seen = set()
-    for spec in config.models.values():
-        if spec.provider in seen:
+    for key, spec in config.models.items():
+        module = _PROVIDER_SDK.get(spec.provider)
+        if module is None:
+            available[key] = False
             continue
-        seen.add(spec.provider)
-
-        if spec.provider == "openai":
+        if module not in sdk_ok:
             try:
-                import openai  # noqa: F401
-                if os.environ.get(spec.env_key):
-                    available["openai"] = True
+                importlib.import_module(module)
+                sdk_ok[module] = True
             except ImportError:
-                pass
-        elif spec.provider == "anthropic":
-            try:
-                import anthropic  # noqa: F401
-                if os.environ.get(spec.env_key):
-                    available["anthropic"] = True
-            except ImportError:
-                pass
-        elif spec.provider == "google":
-            try:
-                import google.generativeai  # noqa: F401
-                if os.environ.get(spec.env_key):
-                    available["google"] = True
-            except ImportError:
-                pass
-
+                sdk_ok[module] = False
+        available[key] = bool(sdk_ok[module] and os.environ.get(spec.env_key))
     return available

@@ -42,7 +42,12 @@ class LLMProvider:
                 from openai import OpenAI
                 key = api_key or os.environ.get(self.env_key)
                 if key:
-                    self.client = OpenAI(api_key=key)
+                    # base_url lets OpenAI-compatible vendors (Grok, DeepSeek,
+                    # Qwen, GLM) reuse this same client path.
+                    kwargs = {"api_key": key}
+                    if self.spec.base_url:
+                        kwargs["base_url"] = self.spec.base_url
+                    self.client = OpenAI(**kwargs)
             elif self.provider == "anthropic":
                 from anthropic import Anthropic
                 key = api_key or os.environ.get(self.env_key)
