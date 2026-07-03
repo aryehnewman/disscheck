@@ -304,18 +304,24 @@ class PDFContentLoader:
     def _detect_centered_headings(self, doc) -> List[str]:
         """Real section-heading titles inferred from the page layout.
 
-        APA-style dissertations set major (Level 1) headings centered and bold.
-        We collect those, dropping running headers (repeated on many pages),
-        figure/table captions, page numbers, and table-of-contents leaders. The
-        result bounds *length* measurements only -- never the text sent to the
-        LLM -- so a section whose heading wording differs from the rubric isn't
-        measured as absurdly long by absorbing every following section.
+        APA-style dissertations set major (Level 1) headings centered and bold,
+        and second-level headings flush-left and bold. We collect both, dropping
+        running headers (repeated on many pages), figure/table captions, page
+        numbers, and table-of-contents leaders. The result bounds *length*
+        measurements only -- never the text sent to the LLM -- so a section whose
+        heading wording differs from the rubric isn't measured as absurdly long
+        by absorbing every following section.
+
+        Flush-left headings must be fully bold and non-italic: APA sets Level 3/4
+        headings (and definition-list terms) bold *italic*, and body prose can
+        carry a stray bold word, so requiring the whole line be bold-but-not-
+        italic keeps those out of the heading list.
         """
         from collections import Counter
         try:
             cap_re = re.compile(r'(?i)^\s*(?:figure|table)\s+\d')
             freq: Counter = Counter()
-            per_page = []  # (page, [(text, bold, centered, center_y)])
+            per_page = []  # (page, [(text, is_heading, center_y)])
             for page in doc:
                 pw = (page.rect.width or 612.0)
                 lines = []
@@ -325,10 +331,26 @@ class PDFContentLoader:
                         if not spans:
                             continue
                         text = "".join(s["text"] for s in spans).strip()
-                        bold = any(int(s.get("flags", 0)) & 16 for s in spans)
+                        # Fraction of characters set bold. Real APA headings are
+                        # fully bold (ratio ~1.0); a run-in subheading such as
+                        # "Recommendation 1: <full sentence...>" bolds only its
+                        # short label (ratio ~0.2) and must NOT count as a section
+                        # boundary, or it truncates its parent section's length.
+                        nchars = sum(len(s.get("text", "")) for s in spans) or 1
+                        bold_chars = sum(len(s.get("text", "")) for s in spans
+                                         if int(s.get("flags", 0)) & 16)
+                        strongly_bold = (bold_chars / nchars) >= 0.6
+                        italic = any(int(s.get("flags", 0)) & 2 for s in spans)
                         x0, y0, x1, y1 = line.get("bbox", (0, 0, 0, 0))
                         centered = abs((x0 + x1) / 2.0 - pw / 2.0) < 30
-                        lines.append((text, bold, centered, (y0 + y1) / 2.0))
+                        flush_left = x0 <= pw * 0.20
+                        # Level 1 headings are centered+bold; Level 2 are flush-
+                        # left+bold. Level 3/4 headings and definition-list terms
+                        # are bold *italic*, so excluding italic on the flush-left
+                        # branch keeps subsection headings out of the boundary set.
+                        is_heading = ((strongly_bold and centered) or
+                                      (strongly_bold and not italic and flush_left))
+                        lines.append((text, is_heading, (y0 + y1) / 2.0))
                         freq[text] += 1
                 per_page.append((page, lines))
             repeat_cut = max(3, int(max(1, len(per_page)) * 0.25))
@@ -344,8 +366,8 @@ class PDFContentLoader:
 
             titles: List[str] = []
             for page, lines in per_page:
-                cands = [(t, cy) for (t, bold, centered, cy) in lines
-                         if bold and centered and is_candidate(t)]
+                cands = [(t, cy) for (t, is_heading, cy) in lines
+                         if is_heading and is_candidate(t)]
                 if not cands:
                     continue
                 # Drop candidates inside a detected table -- APA centers a table's

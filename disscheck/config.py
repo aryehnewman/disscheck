@@ -77,6 +77,10 @@ class Config:
     # --- feature toggles ---
     enable_quality: bool = True
     enable_committee: bool = True
+    # Whole-document "would this pass a defense?" review: the gap/contribution
+    # bargain, the problem->questions->method->results->contribution thread,
+    # whether claims are supported by evidence, and limitations/validity.
+    enable_defense_review: bool = True
 
     # --- max characters of section text sent to the LLM per call ---
     max_section_chars: int = 30000

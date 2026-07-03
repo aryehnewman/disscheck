@@ -1,12 +1,20 @@
 """
 General quality + committee-review checker.
 
-Runs two LLM passes over each chapter:
+Runs two LLM passes over each chapter, plus one whole-document pass:
   1. Quality aspects: grammar, missing citations, clarity, scholarly quality,
      contradictions, style/formatting, and paragraph structure.
-  2. Committee review: an elite-institution committee-chair evaluation of
-     contribution, methodology, literature, argumentation, writing, and depth,
-     plus an overall verdict.
+  2. Committee review: a committee-chair evaluation (calibrated to a typical
+     doctoral program, not an elite one) of contribution, methodology,
+     literature, argumentation, writing, and depth, plus an overall verdict.
+  3. Defense-readiness review (once, over a bounded skeleton of the whole
+     document): the gap/contribution bargain (is the gap clear, do the stated
+     contributions answer the research questions, does filling it matter), the
+     problem->questions->method->results->contribution thread, whether the
+     conclusions are supported by the evidence, and whether limitations and
+     validity are addressed -- ending in a holistic "would a committee pass
+     this?" verdict. These are document-level relationships the per-chapter
+     committee pass structurally cannot see.
 
 All program/field/style/year specifics come from ``Config`` so nothing here is
 tied to a particular dissertation or topic.
@@ -131,13 +139,26 @@ CONTEXT:
 
 ## EVALUATE THE FOLLOWING QUALITY ASPECTS:
 
-1. **Grammar Issues**: Are there grammar, spelling, punctuation, or sentence-structure issues?
-   - PASS if writing is professional with no significant issues
-   - FAIL if there are noticeable grammar problems
+1. **Grammar Issues**: Scan the text THOROUGHLY for grammar, spelling, punctuation, and
+   sentence-structure errors -- missing or wrong words, missing verbs, subject-verb
+   disagreement, run-on sentences, comma errors in complex sentences, and typos. This is an
+   objective mechanics check: grade it strictly at full doctoral standards, and do not
+   overlook errors. List the specific errors you find.
+   - PASS (80-100) ONLY if the writing is clean and professional, with at most a rare trivial slip.
+   - WARN (60-79) if there are a few minor errors that do not impede meaning.
+   - FAIL (below 60) if there are MULTIPLE noticeable errors, or ANY error that impedes meaning
+     (e.g., missing words/verbs, several typos, repeated punctuation errors). Noticeable,
+     repeated errors are a FAIL, not a WARN -- do not inflate the grade.
 
-2. **Missing Citations**: Are there claims or statistics that should have citations but don't?
-   - PASS if all claims that need citations have them
-   - FAIL if there are uncited claims that need sources
+2. **Missing Citations**: Scan the text THOROUGHLY for factual claims, statistics, historical
+   assertions, and attributions of others' findings or positions that lack a citation. In a
+   doctoral dissertation, motivating claims and statistics MUST be cited. This is an objective
+   check: grade it strictly at full doctoral standards. List each uncited claim that needs a source.
+   - PASS (80-100) ONLY if every claim that needs a citation has one.
+   - WARN (60-79) if a small number of claims lack needed citations.
+   - FAIL (below 60) if there are MANY uncited claims/statistics, or if key motivating claims are
+     unsupported. Judge by what is MISSING, not what is present -- "most claims are cited" is NOT a
+     PASS when several still lack sources.
 
 3. **Clarity**: Is the content clear and understandable for an expert reviewer in {field}?
    - PASS if such a reviewer would easily understand the content
@@ -216,18 +237,15 @@ specific actionable "action". Be thorough but fair. Return valid JSON only."""
 ---
 """
 
-        system_prompt = f"""You are a distinguished professor in {field} serving as CHAIR of a doctoral dissertation committee at a prestigious research university (think MIT, Stanford, CMU, or Berkeley level).
+        system_prompt = f"""You are an experienced professor in {field} serving as CHAIR of a doctoral dissertation committee at a typical (mid-tier / regional) doctoral program -- NOT an elite top-10 program.
 
 You have:
-- 25+ years of experience in academia
-- Supervised 40+ doctoral students to completion
-- Published 200+ peer-reviewed papers
-- High standards befitting an elite institution, but you are also constructive
+- Years of experience supervising doctoral students to completion and serving on dissertation committees
+- Standards appropriate to a sound, defensible PhD dissertation -- the level expected in a doctoral (PhD) course, not a top-tier stretch bar
 
-Your role is to evaluate whether this dissertation section would pass at a top-tier program.
-You are direct, rigorous, and specific, but not harsh for its own sake. Return ONLY valid JSON."""
+Calibrate to that moderate bar. PASS work that meets normal doctoral expectations for competent, original, and rigorous scholarship. Do NOT withhold a PASS just because the work is not publishable in a top venue or would not clear an elite program; flag only genuine doctoral-level deficiencies. You are direct, rigorous, and specific, but not harsh for its own sake. Return ONLY valid JSON."""
 
-        user_prompt = f"""You are chairing a doctoral dissertation defense at a prestigious program in {field}.
+        user_prompt = f"""You are chairing a doctoral dissertation defense at a typical (mid-tier) doctoral program in {field}.
 
 CONTEXT:
 - {self._year_note()}
@@ -242,14 +260,14 @@ CONTEXT:
 ---
 
 ## COMMITTEE CHAIR EVALUATION
-As committee chair, evaluate each criterion. Think: "Would this pass at a top-tier program?"
+As committee chair, evaluate each criterion against normal doctoral-dissertation standards. Think: "Would this meet the bar for a sound PhD at a typical university?" -- NOT "Would this pass at a top-tier program?"
 
 1. **ORIGINALITY & CONTRIBUTION**: Genuine scholarly contribution? (PASS 80-100 / WARN 60-79 / FAIL 0-59)
 2. **METHODOLOGICAL SOUNDNESS**: Rigorous and defensible? (PASS / WARN / FAIL / N/A if not applicable to this section)
-3. **COMMAND OF LITERATURE**: Demonstrates scholarly mastery? (PASS / WARN / FAIL)
+3. **COMMAND OF LITERATURE**: Engages adequately with relevant scholarly literature? (PASS / WARN / FAIL)
 4. **INTELLECTUAL RIGOR**: Tight, logical argumentation; claims supported? (PASS / WARN / FAIL)
-5. **SCHOLARLY WRITING**: Publication-ready prose? (PASS / WARN / FAIL)
-6. **TECHNICAL SOPHISTICATION**: Doctoral-level depth? (PASS / WARN / FAIL)
+5. **SCHOLARLY WRITING**: Clear, formal scholarly prose suitable for a doctoral dissertation (it need NOT be publication-ready)? (PASS / WARN / FAIL)
+6. **TECHNICAL SOPHISTICATION**: Doctoral-level depth appropriate to the topic? (PASS / WARN / FAIL)
 7. **CHAIR'S VERDICT**: Would you sign off for defense? Provide an overall grade (0-100).
 
 ## RESPOND WITH THIS JSON ONLY:
@@ -263,7 +281,7 @@ As committee chair, evaluate each criterion. Think: "Would this pass at a top-ti
   "committee_verdict": {{"status": "PASS or WARN or FAIL", "overall_grade": 0-100, "chair_vote": "PASS, WARN, or FAIL", "chair_statement": "Formal statement explaining your decision", "required_before_defense": ["..."], "commendations": ["..."]}}
 }}
 
-Be rigorous, specific, and constructive."""
+Judge against a typical doctoral dissertation, not an elite program. In every assessment and concern, state issues plainly and specifically, grounded in the text -- do NOT compare the work to elite/top-tier institutions and do NOT use hyperbole (e.g., "shocking", "unacceptable", "entirely unsuitable", "unbefitting an elite institution"). Be rigorous, specific, and constructive."""
 
         # Retry once on an empty/unparseable response (same rationale as above).
         result = None
@@ -281,6 +299,151 @@ Be rigorous, specific, and constructive."""
         result["word_count"] = word_count
         result["citation_count"] = citation_count
         result["section_name"] = section_name
+        return result
+
+    # ------------------------------------------------------------------
+    # defense-readiness pass (whole document, one call)
+    # ------------------------------------------------------------------
+
+    def _defense_source_text(self, total_cap: int = 42000) -> str:
+        """Assemble a bounded skeleton of the WHOLE document for the defense
+        review.
+
+        A committee's pass/fail call rests on relationships across chapters --
+        the research questions (intro), the method that answers them, the results
+        that bear on them, and the contributions/limitations (conclusion) -- so
+        this pass needs a slice of every chapter, not just the ends. The
+        introduction and conclusion get the largest budgets (they carry the gap,
+        the questions, the claimed contributions, and the limitations); middle
+        chapters get a smaller slice, enough to judge whether the method fits the
+        questions and the claims are backed by the results.
+
+        Budget is allocated intro/conclusion-first so a long middle chapter can
+        never starve them, then blocks are emitted in chapter order. Falls back
+        to the head and tail of the raw text if chapter detection finds nothing.
+        """
+        nums = sorted(self.chapter_titles) or [1, 2, 3, 4, 5]
+        first, last = nums[0], nums[-1]
+
+        def _note_and_budget(n: int):
+            if n == first:
+                return ("the problem, research gap, research questions, and the "
+                        "contributions the work claims to make", 12000)
+            if n == last:
+                return ("findings restated, contributions claimed as delivered, "
+                        "limitations, and conclusions", 10000)
+            return ("design/execution and the results that bear on the research "
+                    "questions", 5000)
+
+        # Priority order for budget allocation: intro, then conclusion, then the
+        # middle chapters in order.
+        priority = [first] + ([last] if last != first else [])
+        priority += [n for n in nums if n not in (first, last)]
+
+        collected: Dict[int, tuple] = {}
+        used = 0
+        for n in priority:
+            if used >= total_cap:
+                break
+            text = self._extract_chapter(n)
+            if not text:
+                continue
+            note, budget = _note_and_budget(n)
+            budget = min(budget, total_cap - used)
+            snippet = text[:budget]
+            used += len(snippet)
+            title = self.chapter_titles.get(n) or f"Chapter {n}"
+            collected[n] = (f"Chapter {n}: {title} -- {note}", snippet)
+
+        if not collected:
+            full = self.content or ""
+            blocks = [("DOCUMENT OPENING", full[:14000])]
+            if len(full) > 24000:
+                blocks.append(("DOCUMENT CLOSING", full[-12000:]))
+        else:
+            blocks = [collected[n] for n in sorted(collected)]
+
+        return "\n\n".join(f"## {label}\n---\n{text}\n---" for label, text in blocks)
+
+    def _llm_defense_review(self, source_text: str) -> Dict:
+        if not self.llm.available:
+            return {}
+
+        field = self.config.field_name
+
+        system_prompt = f"""You are an experienced professor in {field} serving as CHAIR of a doctoral dissertation committee at a typical (mid-tier / regional) doctoral program -- NOT an elite top-10 program. Judge against normal doctoral-dissertation standards: the bar for a sound, defensible PhD, the level expected in a doctoral (PhD) course -- not a top-tier stretch bar.
+
+This is the WHOLE-DOCUMENT pass. The per-chapter reviews already covered writing, citations, and local rigor. Your job here is the question a committee actually decides at a defense: taken as a whole, would this dissertation PASS at a typical doctoral program?
+
+Committees at such programs fail candidates for a small set of document-level reasons, and those are what you judge:
+- There is no clear research gap, or filling it does not matter.
+- The stated contributions do not actually answer the research questions.
+- The thread is broken: the method does not fit the questions, or the results do not address them, or the discussion does not connect back.
+- The conclusions over-claim -- they reach past what the results support.
+- Limitations and threats to validity are ignored or hand-waved.
+
+Calibrate to that moderate bar: PASS a dissertation that is a competent, original, defensible PhD even if it would not clear an elite program or is not publishable in a top venue. Reserve FAIL for genuine doctoral-level deficiencies on the points above. Judge the substance, not the prose. Be rigorous, specific, and constructive. Return ONLY valid JSON."""
+
+        user_prompt = f"""You are deciding whether this doctoral dissertation in {field} would pass its committee defense at a typical (mid-tier) doctoral program. The excerpts below are a skeleton of the whole document -- a slice of every chapter, with the introduction and conclusion given the most room.
+
+CONTEXT:
+- {self._year_note()}
+- {self._pdf_artifact_note()}
+- Excerpts are bounded slices, so do NOT penalize the work for content that has simply been cut for length; judge what is present.
+
+## DISSERTATION EXCERPTS
+{source_text}
+
+## STEP 1 -- EXTRACT (do not judge yet)
+- The RESEARCH QUESTIONS (or hypotheses / objectives) as the candidate states them. If none are stated explicitly, say so -- a doctoral work with no discernible research questions is a serious flaw that must drive the grades below down.
+- The CLAIMED CONTRIBUTIONS the candidate says the work makes.
+- An ALIGNMENT MAP: for EACH research question, which contribution or finding answers it, and whether it is fully answered, partially answered, or left unanswered.
+
+## STEP 2 -- JUDGE these six dimensions (PASS 80-100 / WARN 60-79 / FAIL 0-59)
+
+1. **RESEARCH GAP** -- Is the gap identified clearly and specifically, and positioned against existing literature? A vague "little research exists on X" is NOT enough.
+2. **CONTRIBUTION FILLS THE GAP** -- Do the stated contributions and findings actually answer the research questions and close that gap? There should be a contribution for every question, and every contribution should trace back to a question and to evidence. Penalize unanswered questions, contributions that drifted from the questions, and contributions asserted but not evidenced.
+3. **SIGNIFICANCE** -- Does filling this gap matter? Would answering these questions meaningfully advance theory, practice, or the field? Is the contribution non-trivial and doctoral in ambition?
+4. **COHERENCE (GOLDEN THREAD)** -- Do problem -> research questions -> method -> results -> discussion -> contribution connect into one line of argument? Is the methodology appropriate for answering the questions, and do the results actually address them?
+5. **CLAIMS SUPPORTED BY EVIDENCE** -- Are the conclusions backed by the results as presented, without over-claiming or generalizing past the data/scope?
+6. **LIMITATIONS & VALIDITY** -- Are threats to validity and the study's limitations honestly identified and addressed, rather than ignored or hand-waved?
+
+## STEP 3 -- OVERALL DEFENSE CALL
+- Give a holistic verdict: would a committee pass this at defense as-is? (PASS = defensible now / REVISE = defensible after revisions / FAIL = not defensible).
+- List the toughest questions this committee would likely ask at the defense -- the ones the candidate must be ready for.
+
+## RESPOND WITH THIS JSON ONLY:
+{{
+  "research_questions": ["Verbatim or closely paraphrased research question", "..."],
+  "stated_contributions": ["A contribution the candidate claims", "..."],
+  "alignment_map": [
+    {{"research_question": "The question", "addressed_by": "The contribution/finding that answers it, or 'NONE'", "status": "answered or partial or unanswered"}}
+  ],
+  "research_gap": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty"}},
+  "contribution_fills_gap": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty"}},
+  "contribution_significance": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty"}},
+  "coherence": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty"}},
+  "evidence_support": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty"}},
+  "limitations_validity": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty"}},
+  "defense_verdict": {{"status": "PASS or REVISE or FAIL", "overall_grade": 0-100, "chair_statement": "2-4 sentences on whether this passes a defense and why", "likely_committee_questions": ["A hard question the committee would ask", "..."]}}
+}}
+
+Judge against a typical doctoral dissertation, not an elite program. In every assessment, concern, and statement, state issues plainly and specifically, grounded in the text -- do NOT compare the work to elite/top-tier institutions and do NOT use hyperbole (e.g., "shocking", "unacceptable", "entirely unsuitable"). Be rigorous, specific, and constructive."""
+
+        # Retry once on an empty/unparseable response (same rationale as the
+        # quality and committee passes above).
+        result = None
+        for attempt in range(2):
+            result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.3,
+                                            max_tokens=8000, thinking_budget=10000)
+            result = parse_json_response(result_text) if result_text else None
+            if isinstance(result, dict):
+                break
+            if result_text and os.environ.get("DEBUG_JSON"):
+                print(f"\n[DEBUG] Defense review raw response attempt {attempt + 1} "
+                      f"(first 500 chars):\n{repr(result_text[:500])}")
+        if not isinstance(result, dict):
+            return {"error": "Failed to parse JSON response"}
         return result
 
     # ------------------------------------------------------------------
@@ -336,6 +499,26 @@ Be rigorous, specific, and constructive."""
                     self._emit_committee_results(chapter_name, pub_results)
                 else:
                     print("  ⚠️  Committee review failed")
+
+        # Whole-document pass: would this pass a committee defense? Run once (not
+        # per chapter) because it judges relationships across the whole document
+        # -- gap vs contribution, the golden thread, evidence vs claims -- not a
+        # property of any single chapter.
+        if self.config.enable_defense_review:
+            print(f"\n{'-' * 70}")
+            print("  DEFENSE READINESS (whole-document review)")
+            print(f"{'-' * 70}")
+            print("  Gap | Contribution answers the questions | Significance | "
+                  "Coherence | Evidence | Limitations")
+            source_text = self._defense_source_text()
+            if source_text.strip():
+                defense_results = self._llm_defense_review(source_text)
+                if defense_results and "error" not in defense_results:
+                    self._emit_defense_results(defense_results)
+                else:
+                    print("  ⚠️  Defense-readiness review failed")
+            else:
+                print("  ⚠️  Could not locate document text to review")
 
         self._print_summary()
         return self.results
@@ -420,6 +603,94 @@ Be rigorous, specific, and constructive."""
             grade_str = f" [{overall_grade}]" if overall_grade else ""
             print(f"\n  🎓 CHAIR'S VERDICT:{grade_str} {verdict_status}")
             print(f"      > {wrap_text(chair_statement, indent='        ')}")
+
+    # The six scored dimensions of the whole-document defense-readiness review.
+    # Rules are prefixed with this heading so scoring and the dev report group
+    # them together (and apart from the per-chapter committee dimensions).
+    _DEFENSE_HEADING = "Defense Readiness"
+    _DEFENSE_ASPECTS = [
+        ("research_gap", "Research Gap"),
+        ("contribution_fills_gap", "Contribution Fills Gap"),
+        ("contribution_significance", "Contribution Significance"),
+        ("coherence", "Coherence (Golden Thread)"),
+        ("evidence_support", "Claims Supported by Evidence"),
+        ("limitations_validity", "Limitations & Validity"),
+    ]
+
+    def _emit_defense_results(self, results: dict):
+        # First surface what the model extracted, so the judgment below is
+        # auditable: the questions it found, the contributions claimed, and how
+        # they line up.
+        rqs = results.get("research_questions") or []
+        contribs = results.get("stated_contributions") or []
+        amap = results.get("alignment_map") or []
+
+        if rqs:
+            print("\n  Research questions found:")
+            for q in rqs[:6]:
+                print(f"    - {wrap_text(str(q), indent='      ')}")
+        else:
+            print("\n  ⚠️  No explicit research questions found in the text.")
+
+        if contribs:
+            print("\n  Claimed contributions:")
+            for c in contribs[:6]:
+                print(f"    - {wrap_text(str(c), indent='      ')}")
+
+        if amap:
+            print("\n  Question → contribution alignment:")
+            amap_icon = {"answered": "✅", "partial": "⚠️", "unanswered": "❌"}
+            for m in amap[:8]:
+                if not isinstance(m, dict):
+                    continue
+                st = str(m.get("status", "")).lower()
+                icon = amap_icon.get(st, "•")
+                print(f"    {icon} {wrap_text(str(m.get('research_question', '?')), indent='      ')}")
+                print(f"         → {wrap_text(str(m.get('addressed_by', '?')), indent='           ')}")
+
+        print()
+        for key, label in self._DEFENSE_ASPECTS:
+            data = results.get(key)
+            if not isinstance(data, dict):
+                continue
+            status_str = data.get("status", "UNKNOWN").upper()
+            status, icon = self._parse_status(status_str)
+            grade = data.get("grade")
+            assessment = data.get("assessment", "No assessment")
+            concerns = data.get("concerns", []) or []
+            action = data.get("action", "") or ("; ".join(concerns[:2]) if concerns else "")
+
+            grade_str = f" [{grade}]" if grade is not None else ""
+            print(f"  {icon}{grade_str} {label}")
+            print(f"      > {wrap_text(assessment, indent='        ')}")
+            if concerns and status != Status.PASS:
+                for concern in concerns[:2]:
+                    print(f"        - {wrap_text(concern, indent='          ')}")
+            if action and status != Status.PASS:
+                print(f"      Action: {wrap_text(action, indent='        ')}")
+
+            details = {"action": action} if action else None
+            if grade is not None:
+                details = {**(details or {}), "grade": grade}
+            self.add_result(f"{self._DEFENSE_HEADING}: {label}",
+                            status, assessment, details)
+
+        # The holistic "would a committee pass this?" call plus the questions the
+        # candidate should be ready to defend. Printed, not scored -- the six
+        # dimensions above already feed the grade; this is the synthesis.
+        verdict = results.get("defense_verdict")
+        if isinstance(verdict, dict):
+            vstatus = str(verdict.get("status", "UNKNOWN")).upper()
+            vgrade = verdict.get("overall_grade")
+            statement = verdict.get("chair_statement", "No statement")
+            grade_str = f" [{vgrade}]" if vgrade is not None else ""
+            print(f"\n  🎓 DEFENSE VERDICT:{grade_str} {vstatus}")
+            print(f"      > {wrap_text(str(statement), indent='        ')}")
+            questions = verdict.get("likely_committee_questions") or []
+            if questions:
+                print("\n  Likely committee questions to prepare for:")
+                for q in questions[:6]:
+                    print(f"    - {wrap_text(str(q), indent='      ')}")
 
     def _print_summary(self):
         print("\n" + "=" * 70)

@@ -46,6 +46,13 @@ _DIMENSIONS = {
     "Intellectual Rigor":         ("committee", "is_rigorous"),
     "Scholarly Writing":          ("committee", "is_polished"),
     "Technical Sophistication":   ("committee", "is_deep"),
+    # Whole-document defense-readiness review.
+    "Research Gap":                 ("defense", "is_gap_clear"),
+    "Contribution Fills Gap":       ("defense", "is_gap_filled"),
+    "Contribution Significance":    ("defense", "is_significant"),
+    "Coherence (Golden Thread)":    ("defense", "is_coherent"),
+    "Claims Supported by Evidence": ("defense", "is_evidence_based"),
+    "Limitations & Validity":       ("defense", "is_limitations_addressed"),
 }
 
 _ICON = {"PASS": "✅", "WARN": "⚠️", "FAIL": "❌"}
@@ -241,6 +248,10 @@ def _render_report(result: EvaluationResult, check_results: List[CheckResult]) -
     out += dim_block("quality")
     out.append("\n**Committee review**\n")
     out += dim_block("committee")
+    defense_block = dim_block("defense")
+    if defense_block:
+        out.append("\n**Defense readiness**\n")
+        out += defense_block
     out.append("")
 
     # Handbook compliance: every subsection, flagged requirements detailed

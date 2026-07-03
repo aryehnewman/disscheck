@@ -53,6 +53,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Skip the general quality + committee review pass.")
     p.add_argument("--no-committee", action="store_true",
                    help="Run quality checks but skip the committee-chair review.")
+    p.add_argument("--no-defense-review", action="store_true",
+                   help="Skip the whole-document defense-readiness review "
+                        "(research questions/contribution, coherence, evidence, limitations).")
     p.add_argument("--no-cache", action="store_true",
                    help="Re-parse the handbook even if a cached .requirements.json exists.")
     p.add_argument("-o", "--output", default=None, help="Write the full result to this JSON file.")
@@ -91,6 +94,8 @@ def main(argv=None):
         overrides["enable_quality"] = False
     if args.no_committee:
         overrides["enable_committee"] = False
+    if args.no_defense_review:
+        overrides["enable_defense_review"] = False
     config = Config.from_env(**overrides)
 
     evaluator = Evaluator(config=config, api_key=args.api_key)

@@ -226,7 +226,13 @@ IMPORTANT:
 - This is extracted text from a compiled PDF document.
 - PDF extraction may include running headers, page numbers, or repeated titles.
   These are NOT errors -- ignore them when evaluating.
-- For length checks, use the pre-calculated statistics above.
+- For length checks, use the pre-calculated page estimate above, and treat it as
+  APPROXIMATE. Page counts recovered from a PDF are rough, so apply a generous
+  tolerance of about one page: do NOT fail or warn on a length requirement when the
+  section is within roughly a page of the target. Only flag length when it is off
+  by a wide margin -- e.g., a section meant to be about one page that runs to three,
+  or one meant to span several pages that is only a few lines. Being off by about a
+  page in either direction is fine.
 
 GRADING SCALE:
 - 90-100: Excellent

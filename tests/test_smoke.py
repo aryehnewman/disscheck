@@ -30,9 +30,12 @@ def test_config_defaults_and_overrides():
     assert cfg.model in cfg.models
     assert cfg.model_spec().provider in {"openai", "anthropic", "google"}
     assert cfg.year() >= 2024
-    cfg2 = Config.from_env(model="claude", enable_committee=False)
+    assert cfg.enable_defense_review is True
+    cfg2 = Config.from_env(model="claude", enable_committee=False,
+                           enable_defense_review=False)
     assert cfg2.model == "claude"
     assert cfg2.enable_committee is False
+    assert cfg2.enable_defense_review is False
 
 
 def test_provider_registry_runs():
@@ -155,6 +158,77 @@ def test_dev_artifacts_export(tmp_path):
     assert "# sample_draft" in text and "Verdict" in text
     # All checks must be shown -- passes included -- so recall is auditable.
     assert "✅" in text and "❌" in text
+
+
+def test_defense_dimension_surfaces(tmp_path):
+    """The whole-document defense-readiness results should score, flag, and
+    render as their own dimension group."""
+    from disscheck.reporting.dev_report import write_dev_artifacts
+
+    results = _sample_results() + [
+        CheckResult("Defense Readiness: Research Gap",
+                    Status.PASS, "Gap is clearly positioned against the literature.",
+                    "Quality", {"grade": 85}),
+        CheckResult("Defense Readiness: Contribution Fills Gap",
+                    Status.FAIL, "RQ2 is left unanswered by the stated contributions.",
+                    "Quality", {"grade": 45, "action": "Add a contribution that answers RQ2."}),
+        CheckResult("Defense Readiness: Coherence (Golden Thread)",
+                    Status.WARNING, "The method only partly addresses RQ2.",
+                    "Quality", {"grade": 62, "action": "Tie the method back to every question."}),
+    ]
+    result = Scorer(results, config=Config()).compute()
+    result.paper_path = "sample_draft.pdf"
+
+    # The dimensions become their own weighted quality scores.
+    assert "contribution_fills_gap" in result.quality_scores
+    assert result.quality_scores["research_gap"]["grade"] == 85
+
+    write_dev_artifacts(result, results, out_dir=str(tmp_path))
+    scorecard = (tmp_path / "scorecard.csv").read_text(encoding="utf-8")
+    assert "is_gap_filled" in scorecard and "is_gap_clear" in scorecard
+    assert "is_coherent" in scorecard
+    report = (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert "Defense readiness" in report
+    assert "Contribution Fills Gap" in report
+
+
+# --- review workbook -------------------------------------------------------
+
+def test_review_workbook_classify():
+    from disscheck.reporting.review_workbook import classify
+    assert classify("Chapter 1", "Ch1: Problem Statement - Strong Opening Citation") \
+        == ("Compliance", "Ch1 / Problem Statement", "Strong Opening Citation")
+    assert classify("Quality", "Chapter 2: Literature Review: Technical Sophistication") \
+        == ("Technical depth", "Chapter 2: Literature Review", "Technical Sophistication")
+    # Whole-document defense-readiness checks are located as such, not per chapter.
+    assert classify("Quality", "Defense Readiness: Research Gap") \
+        == ("Research gap", "Whole document", "Research Gap")
+    assert classify("Quality", "Defense Readiness: Coherence (Golden Thread)") \
+        == ("Coherence", "Whole document", "Coherence (Golden Thread)")
+
+
+def test_review_workbook_build(tmp_path):
+    pytest.importorskip("openpyxl")
+    from disscheck.reporting.review_workbook import build_workbook, COLUMNS
+    rows = [
+        {"category": "Chapter 1", "rule": "Ch1: Problem Statement - Gap",
+         "status": "FAIL", "grade": "40", "message": "No gap.", "action": "Add one."},
+        {"category": "Quality", "rule": "Chapter 1: Intro: Grammar",
+         "status": "PASS", "grade": "88", "message": "Clean.", "action": ""},
+    ]
+    out = tmp_path / "review.xlsx"
+    build_workbook([{"name": "Paper A", "rows": rows,
+                     "summary": {"overall_grade": 61.4, "verdict": "FAIL"}}], str(out))
+
+    from openpyxl import load_workbook
+    wb = load_workbook(out)
+    assert wb.sheetnames == ["Summary", "Paper A"]
+    ws = wb["Paper A"]
+    assert [c.value for c in ws[1]] == COLUMNS          # header row
+    # Both the PASS and the FAIL check are present (all checks, not just fails).
+    verdicts = {ws.cell(row=r, column=COLUMNS.index("verdict") + 1).value
+                for r in range(2, ws.max_row + 1)}
+    assert verdicts == {"PASS", "FAIL"}
 
 
 # --- real PDF chapter detection (only if the sample handbook is present) ---

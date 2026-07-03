@@ -4,6 +4,10 @@
 
 This is a generalized fork of the compliance-checking tooling originally built to evaluate one doctoral dissertation against the Marymount University handbook. It has been decoupled from that specific paper so it works for **any dissertation and any handbook**.
 
+**Want to try it on your own paper without installing anything?** Open the notebook in Colab, add a free Gemini API key, and upload your PDF:
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/aryehnewman/disscheck/blob/main/disscheck_colab.ipynb)
+
 ```bash
 disscheck draft.pdf                          # generic doctoral rubric (no handbook needed)
 disscheck draft.pdf --handbook handbook.pdf  # checked against a specific handbook
@@ -13,7 +17,7 @@ disscheck draft.pdf --handbook handbook.pdf  # checked against a specific handbo
 
 1. **Resolve requirements.** With a handbook, an LLM parses it (two passes: structure, then per-chapter detail) into a structured rubric, cached to JSON for reuse. Without a handbook, a **bundled generic doctoral rubric** is used (Introduction → Literature Review → Methodology → Results → Discussion).
 2. **Check each chapter** against its requirements via LLM (`DynamicChapterChecker`).
-3. **Review general quality** — grammar, missing citations, clarity, scholarly quality, contradictions, formatting style, paragraph structure — plus an elite-institution **committee-chair review** (originality, methodology, literature, argumentation, writing, depth, and an overall verdict).
+3. **Review general quality** — grammar, missing citations, clarity, scholarly quality, contradictions, formatting style, paragraph structure — plus a per-chapter **committee-chair review** (originality, methodology, literature, argumentation, writing, depth) calibrated to a typical doctoral program, and a whole-document **defense-readiness review** that asks the question a committee actually decides at a defense: is the research gap clearly identified, do the stated contributions answer the research questions and close that gap, does filling it matter, does the problem→questions→method→results→contribution thread hold together, are the conclusions supported by the evidence, and are limitations/validity honestly addressed — ending in a holistic PASS/REVISE/FAIL defense verdict and the questions the committee would likely ask.
 4. **Score and report** — per-chapter grades, an overall grade, a PASS/REVISE/FAIL verdict, and a prioritized list of action items (`Scorer` → `EvaluationResult`).
 
 The handbook is **optional**; the draft is the only required input.
@@ -38,7 +42,7 @@ GOOGLE_API_KEY=...        # for --model gemini  (default)
 
 ```bash
 disscheck DRAFT [--handbook HANDBOOK] [--model chatgpt|claude|gemini]
-                [--chapters N ...] [--no-quality] [--no-committee]
+                [--chapters N ...] [--no-quality] [--no-committee] [--no-defense-review]
                 [-o report.json] [--rating-sheet ratings.csv] [-q]
 ```
 
@@ -49,7 +53,8 @@ disscheck DRAFT [--handbook HANDBOOK] [--model chatgpt|claude|gemini]
 | `--model` | `chatgpt`, `claude`, or `gemini` (default: `gemini`). |
 | `--chapters` | Restrict to specific chapter numbers. |
 | `--no-quality` | Skip the quality + committee pass (handbook compliance only). |
-| `--no-committee` | Keep quality checks but skip the committee-chair review. |
+| `--no-committee` | Keep quality checks but skip the per-chapter committee-chair review. |
+| `--no-defense-review` | Skip the whole-document defense-readiness review (gap/contribution, coherence, evidence, limitations). |
 | `--no-cache` | Re-parse the handbook instead of using its cached `.requirements.json`. |
 | `-o, --output` | Save the full `EvaluationResult` as JSON. |
 | `--rating-sheet` | Export every feedback item to a rating sheet (`.csv` or `.json`) for human evaluation. |
@@ -146,8 +151,9 @@ tests/                      # smoke tests
   fallback is used otherwise). Unusually formatted documents may need a custom pattern.
 - LLM judgments vary run to run; for reliability-sensitive use, run multiple models or
   repeat runs and compare.
-- The committee-chair review applies deliberately high ("elite institution") standards;
-  treat its grades as a stretch target, not an admissions bar.
+- The committee-chair and defense-readiness reviews are calibrated to a **typical
+  (mid-tier) doctoral program** — the bar for a sound, defensible PhD dissertation, the
+  level expected in a PhD course — not an elite/top-tier stretch bar.
 
 ## License
 
