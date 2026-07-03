@@ -162,6 +162,13 @@ def _scorecard_rows(result: EvaluationResult, check_results: List[CheckResult]) 
     add("overall", "", "Overall", "is_overall_pass",
         result.overall_grade, "WARN" if vstatus == "REVISE" else vstatus)
 
+    # The three independent buckets, each graded and passed/failed on its own.
+    for b in ("compliance", "quality", "deep"):
+        bd = (result.buckets or {}).get(b, {})
+        g = bd.get("grade")
+        add("bucket", "", b.capitalize(), f"is_{b}_pass",
+            "" if g is None else g, bd.get("status", "N/A"))
+
     for ch in result.chapters:
         chapter = ch.title
         subs = compliance.get(chapter, {})
@@ -226,6 +233,15 @@ def _render_report(result: EvaluationResult, check_results: List[CheckResult]) -
     failed = sum(1 for r in check_results if r.status == Status.FAIL)
     out.append(f"**Checks:** {total} total — ✅ {passed} pass · "
                f"⚠️ {warned} warn · ❌ {failed} fail\n")
+
+    if result.buckets:
+        parts = []
+        for b in ("compliance", "quality", "deep"):
+            bd = result.buckets.get(b, {})
+            g = bd.get("grade")
+            parts.append(f"{_icon(bd.get('status'))} **{b}** {g if g is not None else 'n/a'}"
+                         f" ({bd.get('status')})")
+        out.append("**Buckets:** " + " · ".join(parts) + "\n")
 
     # Dimension scores (aggregated across chapters)
     def dim_block(group):

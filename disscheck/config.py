@@ -57,6 +57,8 @@ DEFAULT_MODELS: Dict[str, ModelSpec] = {
                       "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
     "glm": ModelSpec("openai", "glm-4.6", "ZHIPUAI_API_KEY",
                      "https://open.bigmodel.cn/api/paas/v4"),
+    "kimi": ModelSpec("openai", "kimi-k2-turbo-preview", "MOONSHOT_API_KEY",
+                      "https://api.moonshot.ai/v1"),
 }
 
 DEFAULT_MODEL = "gemini"

@@ -115,6 +115,33 @@ def test_scorer_produces_verdict_and_actions():
     assert result.verdict.priority_actions[0].severity == "critical"
 
 
+def test_bucket_scoring():
+    from disscheck.checkers.scoring import Scorer, bucket_of, BUCKETS
+    results = [
+        CheckResult("Ch1: A - x", Status.PASS, "", "Chapter 1", {"grade": 90}),
+        CheckResult("Ch1: B - y", Status.FAIL, "", "Chapter 1", {"grade": 40}),  # critical
+        CheckResult("Chapter 1: Intro: Grammar", Status.PASS, "", "Quality", {"grade": 80}),
+        CheckResult("Chapter 1: Intro: Technical Sophistication", Status.PASS, "", "Quality", {"grade": 75}),
+        CheckResult("Defense Readiness: Research Gap", Status.PASS, "", "Quality", {"grade": 90}),
+    ]
+    assert bucket_of(results[0]) == "compliance"
+    assert bucket_of(results[2]) == "quality"
+    assert bucket_of(results[3]) == "deep" and bucket_of(results[4]) == "deep"
+
+    b = Scorer(results, config=Config()).compute().buckets
+    assert b["compliance"] == {"grade": 65.0, "status": "FAIL", "n_checks": 2}   # (90+40)/2
+    assert b["quality"]["grade"] == 80.0 and b["quality"]["status"] == "PASS"
+    assert b["deep"]["grade"] == 82.5 and b["deep"]["status"] == "PASS"          # (75+90)/2
+
+    res = Scorer(results, config=Config()).compute()
+    # Overall = mean(65, 80, 82.5) = 75.8 -> PASS at 70, DESPITE the grade-40 critical
+    # (the old critical-fail override is gone).
+    assert res.overall_grade == 75.8 and res.verdict.status == "PASS"
+    # And a genuinely weak paper falls below the line.
+    low = [CheckResult("Ch1: A - x", Status.FAIL, "", "Chapter 1", {"grade": 50})]
+    assert Scorer(low, config=Config()).compute().verdict.status == "FAIL"
+
+
 # --- rating sheet ----------------------------------------------------------
 
 def test_rating_sheet_export(tmp_path):
@@ -266,15 +293,20 @@ def test_divergence_report(tmp_path):
     pytest.importorskip("openpyxl")
     from disscheck.reporting.divergence import extract_metrics, build_divergence
     ev_a = {"overall_grade": 82.0, "overall_compliance_rate": 0.7,
-            "verdict": {"status": "REVISE"},
+            "verdict": {"status": "PASS"},
+            "buckets": {"compliance": {"grade": 84.0}, "quality": {"grade": 80.0},
+                        "deep": {"grade": 82.0}},
             "chapters": [{"number": 1, "grade": 80.0}],
             "quality_scores": {"grammar": {"grade": 90}}}
     ev_b = {"overall_grade": 61.0, "overall_compliance_rate": 0.5,
             "verdict": {"status": "FAIL"},
+            "buckets": {"compliance": {"grade": 55.0}, "quality": {"grade": 70.0},
+                        "deep": {"grade": 58.0}},
             "chapters": [{"number": 1, "grade": 55.0}],
             "quality_scores": {"grammar": {"grade": 70}}}
     m = extract_metrics(ev_a)
     assert m["Overall grade"] == 82.0 and m["Ch1 grade"] == 80.0 and m["Grammar"] == 90
+    assert m["Compliance (bucket)"] == 84.0 and m["Deep (bucket)"] == 82.0
 
     out = tmp_path / "divergence.xlsx"
     build_divergence([{"name": "Paper A",
@@ -287,6 +319,7 @@ def test_divergence_report(tmp_path):
     rows = {ws.cell(row=r, column=1).value: [ws.cell(row=r, column=c).value
             for c in range(2, 5)] for r in range(2, ws.max_row + 1)}
     assert rows["Overall grade"] == [82.0, 61.0, 21.0]     # spread = max-min
+    assert rows["Compliance (bucket)"] == [84.0, 55.0, 29.0]
     assert rows["Verdict"][2] == "DIFFER"                   # models disagree on verdict
 
 

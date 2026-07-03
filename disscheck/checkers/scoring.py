@@ -19,6 +19,33 @@ from ..config import Config
 
 
 # ---------------------------------------------------------------------------
+# Score buckets
+# ---------------------------------------------------------------------------
+# Every check rolls up into exactly one of three independent buckets, each
+# graded and passed/failed on its own (no single blanket verdict):
+#   compliance : handbook per-subsection requirement checks
+#   quality    : the general-writing dimensions below
+#   deep       : the committee review + defense-readiness dimensions (the
+#                "is this real scholarship / deep feedback" layer)
+BUCKETS = ("compliance", "quality", "deep")
+
+# Dimension label (tail of a "Quality"-category rule) that belongs to `quality`.
+# Anything Quality-category that isn't one of these is `deep`.
+_QUALITY_LABELS = {
+    "Grammar", "Missing Citations", "Clarity", "Dissertation Quality",
+    "Contradictions", "Style / Formatting", "Paragraph Structure",
+}
+
+
+def bucket_of(result: CheckResult) -> str:
+    """Which of compliance / quality / deep a check belongs to."""
+    if result.category != "Quality":
+        return "compliance"
+    label = result.rule.rsplit(":", 1)[-1].strip()
+    return "quality" if label in _QUALITY_LABELS else "deep"
+
+
+# ---------------------------------------------------------------------------
 # Data model
 # ---------------------------------------------------------------------------
 
@@ -76,6 +103,9 @@ class EvaluationResult:
     duration_seconds: float = 0.0
     chapters: List[ChapterScore] = field(default_factory=list)
     quality_scores: Dict[str, Dict] = field(default_factory=dict)
+    # Per-bucket {grade, status ("PASS"/"FAIL"/"N/A"), n_checks} for
+    # compliance / quality / deep. The overall grade is their equal-weighted mean.
+    buckets: Dict[str, Dict] = field(default_factory=dict)
     overall_grade: float = 0.0
     overall_compliance_rate: float = 0.0
     verdict: Optional[Verdict] = None
@@ -133,37 +163,48 @@ class Scorer:
 
         chapters = self._build_chapter_scores(chapter_map)
         quality_scores = self._build_quality_scores(quality_items)
+        buckets = self._build_buckets()
 
-        compliance_grades = [ch.grade for ch in chapters if ch.grade > 0]
-        avg_compliance = (sum(compliance_grades) / len(compliance_grades)) if compliance_grades else 0.0
-
-        quality_grades = [v.get("grade", 0) for v in quality_scores.values() if v.get("grade")]
-        avg_quality = (sum(quality_grades) / len(quality_grades)) if quality_grades else 0.0
-
-        wc = self.config.weight_compliance
-        wq = self.config.weight_quality + self.config.weight_committee
-        if avg_compliance > 0 and avg_quality > 0:
-            overall = avg_compliance * wc + avg_quality * wq
-        elif avg_compliance > 0:
-            overall = avg_compliance
-        elif avg_quality > 0:
-            overall = avg_quality
-        else:
-            overall = 0.0
+        # Overall grade = equal-weighted mean of the buckets that actually ran.
+        present = [buckets[b]["grade"] for b in BUCKETS if buckets[b]["grade"] is not None]
+        overall = round(sum(present) / len(present), 1) if present else 0.0
 
         total = len(self.check_results)
         passed = sum(1 for r in self.check_results if r.status == Status.PASS)
         compliance_rate = passed / total if total > 0 else 0.0
 
-        verdict = self._generate_verdict(chapters, quality_items, overall)
+        verdict = self._generate_verdict(buckets, overall)
 
         return EvaluationResult(
             chapters=chapters,
             quality_scores=quality_scores,
-            overall_grade=round(overall, 1),
+            buckets=buckets,
+            overall_grade=overall,
             overall_compliance_rate=round(compliance_rate, 3),
             verdict=verdict,
         )
+
+    def _build_buckets(self) -> Dict[str, Dict]:
+        """Mean grade + pass/fail for each of compliance / quality / deep."""
+        threshold = self.config.pass_threshold
+        grouped: Dict[str, List[float]] = {b: [] for b in BUCKETS}
+        for r in self.check_results:
+            grade = r.details.get("grade") if r.details else None
+            if grade is None:            # e.g. an "LLM evaluation failed" WARN
+                continue
+            grouped[bucket_of(r)].append(grade)
+
+        buckets: Dict[str, Dict] = {}
+        for b in BUCKETS:
+            grades = grouped[b]
+            if grades:
+                g = round(sum(grades) / len(grades), 1)
+                buckets[b] = {"grade": g,
+                              "status": "PASS" if g >= threshold else "FAIL",
+                              "n_checks": len(grades)}
+            else:
+                buckets[b] = {"grade": None, "status": "N/A", "n_checks": 0}
+        return buckets
 
     def _build_chapter_scores(self, chapter_map: Dict[str, List[CheckResult]]) -> List[ChapterScore]:
         chapters = []
@@ -204,7 +245,7 @@ class Scorer:
             scores[category] = {"status": r.status.value, "grade": grade, "message": r.message}
         return scores
 
-    def _generate_verdict(self, chapters, quality_items, overall_grade) -> Verdict:
+    def _generate_verdict(self, buckets: Dict[str, Dict], overall_grade: float) -> Verdict:
         actions = []
         priority_counter = 0
         for r in self.check_results:
@@ -238,20 +279,19 @@ class Scorer:
         if pass_count > 0:
             strengths.append(f"{pass_count}/{total} checks passed")
 
-        critical_fails = sum(1 for a in actions if a.severity == "critical")
-        major_fails = sum(1 for a in actions if a.severity == "major")
-
-        if overall_grade >= 80 and critical_fails == 0:
-            status = "PASS"
-            summary = "Paper meets requirements. Minor improvements may be beneficial."
-        elif overall_grade >= 60 and critical_fails == 0:
-            status = "REVISE"
-            minor = len(actions) - major_fails - critical_fails
-            summary = f"Paper needs revisions. {major_fails} major and {minor} minor issues identified."
+        # Overall verdict = straight threshold on the equal-weighted aggregate.
+        # No critical-fail override; each bucket already stands on its own.
+        threshold = self.config.pass_threshold
+        status = "PASS" if overall_grade >= threshold else "FAIL"
+        detail = ", ".join(f"{b} {buckets[b]['grade']:.0f}"
+                           for b in BUCKETS if buckets[b]["grade"] is not None)
+        failing = [b for b in BUCKETS if buckets[b]["status"] == "FAIL"]
+        if status == "PASS":
+            summary = (f"Passes at {threshold} — overall {overall_grade:.0f}/100 ({detail})."
+                       + (f" Weakest: {', '.join(failing)}." if failing else ""))
         else:
-            status = "FAIL"
-            summary = (f"Paper has significant gaps. {critical_fails} critical and "
-                       f"{major_fails} major issues require attention.")
+            summary = (f"Below the {threshold} pass line — overall {overall_grade:.0f}/100 "
+                       f"({detail}). Failing: {', '.join(failing) or 'none'}.")
 
         return Verdict(status=status, summary=summary,
                        priority_actions=actions, strengths=strengths)
@@ -290,6 +330,16 @@ def print_evaluation(result: EvaluationResult):
         for category, data in result.quality_scores.items():
             st = data.get("status", "UNKNOWN")
             print(f"  {_qi.get(st, '•')} {category}: {data.get('grade', 0)}/100")
+
+    if result.buckets:
+        print(f"\n{'-' * 70}\nBUCKET SCORES (each pass/fail on its own)\n{'-' * 70}")
+        _bi = {"PASS": "✅", "FAIL": "❌", "N/A": "➖"}
+        for b in BUCKETS:
+            data = result.buckets.get(b, {})
+            g = data.get("grade")
+            g_str = f"{g:.1f}/100" if g is not None else "n/a"
+            print(f"  {_bi.get(data.get('status'), '•')} {b.capitalize():11}"
+                  f" {g_str:>10}  ({data.get('status')})")
 
     print(f"\n{'=' * 70}")
     print(f"  OVERALL GRADE: {result.overall_grade:.1f}/100")

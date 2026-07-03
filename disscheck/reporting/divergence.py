@@ -19,7 +19,8 @@ import re
 from pathlib import Path
 from typing import List, Dict
 
-_LEADING = ["Overall grade", "Compliance %", "Verdict"]
+_LEADING = ["Overall grade", "Verdict", "Compliance %",
+            "Compliance (bucket)", "Quality (bucket)", "Deep (bucket)"]
 _CH_RE = re.compile(r"^Ch(\d+) grade$")
 
 
@@ -31,9 +32,12 @@ def extract_metrics(ev: dict) -> Dict[str, object]:
     """Flatten one eval.json into comparable {metric -> value}."""
     m: Dict[str, object] = {}
     m["Overall grade"] = ev.get("overall_grade")
+    m["Verdict"] = (ev.get("verdict") or {}).get("status")
     cr = ev.get("overall_compliance_rate")
     m["Compliance %"] = round(cr * 100, 1) if isinstance(cr, (int, float)) else None
-    m["Verdict"] = (ev.get("verdict") or {}).get("status")
+    for b, label in (("compliance", "Compliance (bucket)"),
+                     ("quality", "Quality (bucket)"), ("deep", "Deep (bucket)")):
+        m[label] = (ev.get("buckets") or {}).get(b, {}).get("grade")
     for ch in ev.get("chapters", []) or []:
         m[f"Ch{ch.get('number')} grade"] = ch.get("grade")
     for key, d in (ev.get("quality_scores") or {}).items():
