@@ -206,6 +206,17 @@ _CHAPTER_PATTERN_STRICT = re.compile(r'Chapter\s*(\d+)\s*[–—\-]', re.IGNOREC
 # Fallback: bare "Chapter N" (used only if the strict form finds nothing).
 _CHAPTER_PATTERN_LOOSE = re.compile(r'\bChapter\s*(\d+)\b', re.IGNORECASE)
 
+# A real chapter *heading* at the start of a line: "Chapter N" followed by a
+# separator, a capitalised title word, or the end of the line. This is what
+# distinguishes a heading ("Chapter 2: Literature Review", "Chapter 2\nLiterature
+# Review") from a prose cross-reference ("Chapter 3 introduces the methodology"),
+# so the split lands on the real heading -- not on an "Organization of the
+# Remaining Chapters" sentence that names the next chapter.
+_CHAPTER_HEADING = re.compile(
+    r'(?m)^[ \t]*Chapter[ \t]+(\d+)\b'
+    r'(?:[ \t]*[:.–—-]|[ \t]*$|[ \t]+[A-Z])'
+)
+
 # Standalone back-matter headings. The last chapter has no following "Chapter N"
 # boundary, so it would otherwise run to EOF and absorb the reference list and
 # appendices -- inflating its length and citation count. Trimming at the first
@@ -235,6 +246,8 @@ class PDFContentLoader:
         self._chapter_boundaries: Optional[Dict[int, int]] = None
         self._outline: Optional[List] = None       # list of (level, title)
         self._outline_full: Optional[List] = None  # list of (level, title, page0)
+        self._page_offsets: Optional[List[int]] = None  # char offset of each page
+        self._text_headings: Optional[List[str]] = None  # font-detected headings
 
     def _load_pdf(self):
         if self._pages is not None:
@@ -265,8 +278,19 @@ class PDFContentLoader:
         except Exception:  # noqa: BLE001 - no/malformed outline is fine
             self._outline = []
             self._outline_full = []
+        # Real (centered, bold) section headings from the page layout. Used only
+        # to bound *length* measurements when the PDF has no usable outline, so a
+        # section that over-runs into later sections isn't measured as too long.
+        self._text_headings = self._detect_centered_headings(doc)
         doc.close()
         self._full_text = "\n\n".join(self._pages)
+        # Character offset where each page's text starts within _full_text
+        # (pages are joined with a two-character "\n\n" separator).
+        self._page_offsets = []
+        acc = 0
+        for p in self._pages:
+            self._page_offsets.append(acc)
+            acc += len(p) + 2
 
     def get_outline(self) -> List:
         """The PDF outline as a list of ``(level, title)`` (empty if none)."""
@@ -276,6 +300,79 @@ class PDFContentLoader:
     def get_outline_titles(self) -> List[str]:
         """Heading titles from the PDF outline/bookmarks (empty if none)."""
         return [title for _level, title in self.get_outline()]
+
+    def _detect_centered_headings(self, doc) -> List[str]:
+        """Real section-heading titles inferred from the page layout.
+
+        APA-style dissertations set major (Level 1) headings centered and bold.
+        We collect those, dropping running headers (repeated on many pages),
+        figure/table captions, page numbers, and table-of-contents leaders. The
+        result bounds *length* measurements only -- never the text sent to the
+        LLM -- so a section whose heading wording differs from the rubric isn't
+        measured as absurdly long by absorbing every following section.
+        """
+        from collections import Counter
+        try:
+            cap_re = re.compile(r'(?i)^\s*(?:figure|table)\s+\d')
+            freq: Counter = Counter()
+            per_page = []  # (page, [(text, bold, centered, center_y)])
+            for page in doc:
+                pw = (page.rect.width or 612.0)
+                lines = []
+                for block in page.get_text("dict").get("blocks", []):
+                    for line in block.get("lines", []):
+                        spans = [s for s in line.get("spans", []) if s.get("text", "").strip()]
+                        if not spans:
+                            continue
+                        text = "".join(s["text"] for s in spans).strip()
+                        bold = any(int(s.get("flags", 0)) & 16 for s in spans)
+                        x0, y0, x1, y1 = line.get("bbox", (0, 0, 0, 0))
+                        centered = abs((x0 + x1) / 2.0 - pw / 2.0) < 30
+                        lines.append((text, bold, centered, (y0 + y1) / 2.0))
+                        freq[text] += 1
+                per_page.append((page, lines))
+            repeat_cut = max(3, int(max(1, len(per_page)) * 0.25))
+
+            def is_candidate(text: str) -> bool:
+                if not (1 <= len(text.split()) <= 12):
+                    return False
+                if text[-1] in ".,;:":
+                    return False
+                if text.isdigit() or re.search(r'\.{3,}', text):
+                    return False
+                return not (cap_re.match(text) or freq[text] >= repeat_cut)
+
+            titles: List[str] = []
+            for page, lines in per_page:
+                cands = [(t, cy) for (t, bold, centered, cy) in lines
+                         if bold and centered and is_candidate(t)]
+                if not cands:
+                    continue
+                # Drop candidates inside a detected table -- APA centers a table's
+                # column headers (e.g. "Definition"), which would otherwise look
+                # like a heading and cut a section short.
+                try:
+                    import io
+                    import contextlib
+                    # find_tables prints a one-time notice to stdout; mute it so
+                    # it can't corrupt piped/redirected report output.
+                    with contextlib.redirect_stdout(io.StringIO()), \
+                            contextlib.redirect_stderr(io.StringIO()):
+                        rects = [t.bbox for t in page.find_tables().tables]
+                except Exception:  # noqa: BLE001 - table finder is best-effort
+                    rects = []
+                for text, cy in cands:
+                    if any(r[1] <= cy <= r[3] for r in rects):
+                        continue
+                    titles.append(text)
+            return titles
+        except Exception:  # noqa: BLE001 - layout analysis is best-effort
+            return []
+
+    def get_text_heading_titles(self) -> List[str]:
+        """Centered/bold section headings detected from the PDF layout."""
+        self._load_pdf()
+        return self._text_headings or []
 
     def get_full_text(self) -> str:
         self._load_pdf()
@@ -289,59 +386,74 @@ class PDFContentLoader:
         self._load_pdf()
         return "\n\n".join(self._pages[start_page:end_page])
 
+    def _chapter_heading_offset(self, page_idx: int, num: int) -> Optional[int]:
+        """Character offset (in ``_full_text``) of the 'Chapter <num>' heading
+        on ``page_idx``, or None if it isn't found on that page."""
+        page_text = self._pages[page_idx]
+        for m in _CHAPTER_HEADING.finditer(page_text):
+            if int(m.group(1)) == num:
+                return self._page_offsets[page_idx] + m.start()
+        for m in _CHAPTER_PATTERN_LOOSE.finditer(page_text):
+            if int(m.group(1)) == num:
+                return self._page_offsets[page_idx] + m.start()
+        return None
+
     def _detect_chapter_boundaries(self) -> Dict[int, int]:
-        """Map chapter number -> first page index where it begins."""
+        """Map chapter number -> character offset in ``_full_text`` where it
+        begins. Character offsets (not page indices) let a chapter keep the tail
+        that shares a page with the next chapter's heading, and vice-versa."""
         if self._chapter_boundaries is not None:
             return self._chapter_boundaries
 
         self._load_pdf()
+        offsets = self._page_offsets
 
-        # An explicit custom pattern overrides everything (simple page scan).
+        # An explicit custom pattern overrides everything (simple scan).
         if self._custom_pattern is not None:
             found: Dict[int, int] = {}
             for page_idx, page_text in enumerate(self._pages):
-                for match in self._custom_pattern.findall(page_text):
-                    found.setdefault(int(match), page_idx)
+                for m in self._custom_pattern.finditer(page_text):
+                    found.setdefault(int(m.group(1)), offsets[page_idx] + m.start())
             self._chapter_boundaries = found
             return self._chapter_boundaries
 
-        # 1) Prefer the PDF outline/bookmarks: they list the real chapter
-        # headings with correct page numbers, skipping the table of contents.
+        # 1) Prefer a real PDF outline/bookmarks: they list the real chapter
+        # headings with correct pages, skipping the table of contents. Resolve
+        # each to the heading's character offset on its page.
         outline_bounds: Dict[int, int] = {}
         for _level, title, page0 in (self._outline_full or []):
             m = _CHAPTER_PATTERN_LOOSE.search(title)
-            if m:
-                outline_bounds.setdefault(int(m.group(1)), page0)
+            if m and 0 <= page0 < len(self._pages):
+                num = int(m.group(1))
+                if num in outline_bounds:
+                    continue
+                off = self._chapter_heading_offset(page0, num)
+                outline_bounds[num] = off if off is not None else offsets[page0]
         if outline_bounds:
             self._chapter_boundaries = outline_bounds
             return self._chapter_boundaries
 
-        # 2) No usable outline: scan page text, but skip the table of contents
-        # and match only a "Chapter N" that begins a line. This avoids the TOC
-        # (whose pages list every chapter at once, with dotted leaders and page
-        # numbers) and inline mentions such as "see Chapter 3".
+        # 2) No usable outline: scan page text (skipping the table of contents)
+        # for a real "Chapter N" *heading* -- one followed by a title, separator
+        # or line end. This excludes both the TOC and prose cross-references such
+        # as "Chapter 2 provides a literature review" (a lowercase continuation).
         def looks_like_toc(text: str) -> bool:
             if "table of contents" in text.lower():
                 return True
             return len(re.findall(r"\.{4,}\s*\d+", text)) >= 5
 
-        heading_line = re.compile(r"^\s*Chapter\s+(\d+)\b", re.IGNORECASE)
         boundaries: Dict[int, int] = {}
         for page_idx, page_text in enumerate(self._pages):
             if looks_like_toc(page_text):
                 continue
-            for line in page_text.splitlines():
-                if re.search(r"\.{4,}", line):   # residual dotted-leader line
-                    continue
-                m = heading_line.match(line)
-                if m:
-                    boundaries.setdefault(int(m.group(1)), page_idx)
+            for m in _CHAPTER_HEADING.finditer(page_text):
+                boundaries.setdefault(int(m.group(1)), offsets[page_idx] + m.start())
 
-        # 3) Last resort: the original loose page-level scan.
+        # 3) Last resort: the original loose scan.
         if not boundaries:
             for page_idx, page_text in enumerate(self._pages):
-                for match in _CHAPTER_PATTERN_LOOSE.findall(page_text):
-                    boundaries.setdefault(int(match), page_idx)
+                for m in _CHAPTER_PATTERN_LOOSE.finditer(page_text):
+                    boundaries.setdefault(int(m.group(1)), offsets[page_idx] + m.start())
 
         self._chapter_boundaries = boundaries
         return self._chapter_boundaries
@@ -352,10 +464,10 @@ class PDFContentLoader:
         if chapter_num not in boundaries:
             return ""
 
-        start_page = boundaries[chapter_num]
-        later = [c for c in boundaries if c > chapter_num]
-        end_page = boundaries[min(later)] if later else len(self._pages)
-        text = self.get_page_range_text(start_page, end_page)
+        start = boundaries[chapter_num]
+        later = [boundaries[c] for c in boundaries if c > chapter_num]
+        end = min(later) if later else len(self._full_text)
+        text = self._full_text[start:end]
 
         # The last chapter runs to EOF; drop any trailing References/Appendices
         # so back matter isn't counted as part of the chapter's content.

@@ -56,7 +56,7 @@ class DynamicChapterChecker:
         sections = {}
         for section_spec in self.chapter_spec.sections:
             for name in [section_spec.name] + section_spec.alternative_names:
-                content = self._extract_section_by_heading(name)
+                content = self._extract_section_by_heading(name, section_spec)
                 if content and len(content.strip()) > 50:
                     sections[section_spec.key] = content
                     break
@@ -64,7 +64,7 @@ class DynamicChapterChecker:
                 sections[section_spec.key] = ""
         return sections
 
-    def _extract_section_by_heading(self, heading: str) -> str:
+    def _extract_section_by_heading(self, heading: str, section_spec=None) -> str:
         # Match the heading at the start of a line, allowing a short trailing
         # remainder so combined headings (e.g. "Research Questions and
         # Theoretical Foundation") still match the rubric's "Research Questions".
@@ -107,7 +107,15 @@ class DynamicChapterChecker:
         else:
             all_section_names.extend(t for _lvl, t in outline)
 
-        other_headings = [s for s in all_section_names if s.lower() != heading.lower()]
+        # A section must not be terminated by its OWN name or aliases. The rubric
+        # can list validity sub-headings (e.g. "Internal Validity") as alternate
+        # names of a "Trustworthiness" section; without this, that section would
+        # cut off at its own subsection and be judged as missing its content.
+        own_norms = {heading_norm}
+        if section_spec is not None:
+            own_norms.add(_norm(section_spec.name))
+            own_norms.update(_norm(a) for a in section_spec.alternative_names)
+        other_headings = [s for s in all_section_names if _norm(s) not in own_norms]
         if not other_headings:
             return self.chapter_content[start_pos:]
 
@@ -253,6 +261,27 @@ RESPOND WITH ONLY THIS JSON:
             return [parsed]
         return parsed
 
+    def _length_text(self, section_content: str) -> str:
+        """A matched section's text truncated at the next real heading.
+
+        Uses the centered/bold headings detected from the PDF layout so length
+        is measured over the section itself, not everything the heading-regex
+        extract may have over-run into. Falls back to the full text if no
+        heading follows (or none were detected).
+        """
+        titles = self.pdf_loader.get_text_heading_titles()
+        if not titles:
+            return section_content
+        cut = None
+        for title in titles:
+            title = (title or "").strip()
+            if not title:
+                continue
+            m = re.search(r'(?m)^[ \t]*' + re.escape(title) + r'[ \t]*$', section_content)
+            if m and (cut is None or m.start() < cut):
+                cut = m.start()
+        return section_content[:cut] if cut is not None else section_content
+
     # ------------------------------------------------------------------
     # Entry point
     # ------------------------------------------------------------------
@@ -302,6 +331,16 @@ RESPOND WITH ONLY THIS JSON:
             words = count_words(section_content)
             pages = estimate_pages(section_content, self.config.words_per_page)
             cites = count_citations(section_content)
+
+            # For a matched section, measure length only up to the next real
+            # heading. A section whose heading wording differs from the rubric's
+            # can otherwise absorb every following section and be scored as far
+            # too long (or hide that it is too short). The text handed to the LLM
+            # is unchanged -- only the length statistic is tightened.
+            if not fallback:
+                length_text = self._length_text(section_content)
+                words = count_words(length_text)
+                pages = estimate_pages(length_text, self.config.words_per_page)
 
             print(f"  {words} words (~{pages:.1f} pages)")
             print(f"  {cites} citations")
