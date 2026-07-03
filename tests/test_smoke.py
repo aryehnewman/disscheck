@@ -125,7 +125,36 @@ def test_rating_sheet_export(tmp_path):
     with open(out, newline="", encoding="utf-8") as f:
         rows = list(csv.reader(f))
     header = rows[0]
-    assert "item_id" in header and "useful_1to5" in header
+    assert "item_id" in header and "accurate_yes_no" in header
+
+
+# --- dev debug artifacts ---------------------------------------------------
+
+def test_dev_artifacts_export(tmp_path):
+    from disscheck.reporting.dev_report import write_dev_artifacts
+    result = Scorer(_sample_results(), config=Config()).compute()
+    result.paper_path = "sample_draft.pdf"
+    write_dev_artifacts(result, _sample_results(), out_dir=str(tmp_path))
+
+    scorecard = tmp_path / "scorecard.csv"
+    report = tmp_path / "report.md"
+    assert scorecard.exists() and report.exists()
+
+    with open(scorecard, newline="", encoding="utf-8") as f:
+        rows = list(csv.reader(f))
+    header, body = rows[0], rows[1:]
+    assert header == ["paper", "section", "chapter", "item", "flag",
+                      "score", "status", "is_pass", "n_issues", "worst_check"]
+    # The overall row plus at least one dimension flag should be present.
+    flags = {r[4] for r in body}
+    assert "is_overall_pass" in flags and "is_grammatical" in flags
+    # A PASS item stays visible (unlike the WARN/FAIL-only rating sheet).
+    assert any(r[7] == "TRUE" for r in body)
+
+    text = report.read_text(encoding="utf-8")
+    assert "# sample_draft" in text and "Verdict" in text
+    # All checks must be shown -- passes included -- so recall is auditable.
+    assert "✅" in text and "❌" in text
 
 
 # --- real PDF chapter detection (only if the sample handbook is present) ---

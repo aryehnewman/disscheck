@@ -93,7 +93,6 @@ finding, and blank columns for a rater to score:
 
 | column | meaning |
 |--------|---------|
-| `useful_1to5` | 1 (useless) … 5 (very useful) |
 | `accurate_yes_no` | is the finding factually correct? |
 | `actionable_yes_no` | could a student act on it as written? |
 | `would_address` | would you actually make this change? |

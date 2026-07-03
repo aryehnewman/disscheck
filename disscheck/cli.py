@@ -29,6 +29,7 @@ from .config import Config
 from .orchestrator import Evaluator
 from .checkers.scoring import print_evaluation
 from .reporting.rating_sheet import write_rating_csv, write_rating_json
+from .reporting.dev_report import write_dev_artifacts
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -138,6 +139,10 @@ def main(argv=None):
         else:
             write_rating_csv(check_results, args.rating_sheet,
                              include_pass=args.rate_all, metadata=metadata)
+
+    # Always refresh the local dev/ debug artifacts (scorecard + report) so they
+    # reflect the most recent run. Gitignored; best-effort, never fatal.
+    write_dev_artifacts(result, check_results)
 
     # Exit code mirrors the verdict (0 PASS, 1 REVISE, 2 FAIL).
     if result.verdict:

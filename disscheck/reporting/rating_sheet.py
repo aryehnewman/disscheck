@@ -27,7 +27,6 @@ from ..checkers.base import CheckResult, Status
 
 # Columns the human rater fills in. Kept separate so analysis code can find them.
 RATER_COLUMNS = [
-    "useful_1to5",       # 1 (useless) .. 5 (very useful)
     "accurate_yes_no",   # is the finding factually correct?
     "actionable_yes_no", # could a student act on it as written?
     "would_address",     # would you actually make this change? (Y/N)

@@ -15,6 +15,7 @@ venv/
 # Tool outputs
 *.requirements.json
 results/
+dev/
 *.eval.json
 ratings*.csv
 ratings*.json

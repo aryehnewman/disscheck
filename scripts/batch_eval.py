@@ -35,6 +35,7 @@ from disscheck.orchestrator import Evaluator
 from disscheck.reporting.rating_sheet import (
     build_feedback_items, write_rating_csv, ITEM_COLUMNS, RATER_COLUMNS,
 )
+from disscheck.reporting.dev_report import write_dev_artifacts
 
 
 def main(argv=None):
@@ -85,6 +86,8 @@ def main(argv=None):
         write_rating_csv(check_results, str(out / f"{stem}.ratings.csv"),
                          include_pass=args.rate_all,
                          metadata={"paper": pdf.name, "model": result.model_used})
+        # Refresh the dev/ debug artifacts for the most recent paper.
+        write_dev_artifacts(result, check_results)
 
         for it in build_feedback_items(check_results, include_pass=args.rate_all):
             merged_items.append({"paper": pdf.name, **it})
