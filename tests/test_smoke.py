@@ -249,7 +249,8 @@ def test_review_workbook_build(tmp_path):
 
     from openpyxl import load_workbook
     wb = load_workbook(out)
-    assert wb.sheetnames == ["Summary", "Paper A"]
+    assert wb.sheetnames == ["Index", "Summary", "Paper A"]
+    assert "manual scoring workbook" in str(wb["Index"]["A1"].value)
     ws = wb["Paper A"]
     assert [c.value for c in ws[1]] == COLUMNS          # header row
     # Both the PASS and the FAIL check are present (all checks, not just fails).

@@ -122,6 +122,66 @@ def _safe_sheet_name(name: str, used: set) -> str:
     return clean
 
 
+def _write_index(ws, papers, wrap):
+    """A leading 'how to score' tab: what every column means and how to rate."""
+    from openpyxl.styles import Font
+    bold, title = Font(bold=True), Font(bold=True, size=14)
+
+    def row(a="", b="", *, head=False, big=False):
+        ws.append([a, b])
+        r = ws.max_row
+        if big:
+            ws.cell(row=r, column=1).font = title
+        elif head:
+            ws.cell(row=r, column=1).font = bold
+        ws.cell(row=r, column=2).alignment = wrap
+
+    row("disscheck — manual scoring workbook", big=True)
+    row("", "One tab per paper. Each row is one check the tool produced. "
+            "Read the left (tool) columns, then score the last four columns.")
+    row()
+    row("TOOL-FILLED COLUMNS", "read these to judge the finding", head=True)
+    for a, b in [
+        ("category", "the kind of check — see the three buckets below"),
+        ("location", "where in the paper (e.g. 'Ch1 / Problem Statement', or 'Whole document')"),
+        ("check", "the specific requirement being evaluated"),
+        ("verdict", "the tool's call: PASS / WARN / FAIL"),
+        ("grade", "the tool's 0-100 score for this check"),
+        ("tool_feedback", "what the model actually said — the finding you are judging"),
+        ("suggested_fix", "the fix the model proposed (blank if it passed)"),
+    ]:
+        row(a, b)
+    row()
+    row("YOU FILL IN", "one judgement per row", head=True)
+    for a, b in [
+        ("is_accurate", "Is the finding factually correct about THIS paper?   Y = yes · N = no/hallucinated · P = partly"),
+        ("recommend_fix", "Would you recommend this fix to the student?   Y / N   (blank if it passed / N/A)"),
+        ("feedback_depth", "Shallow or structurally deep?   1 = shallow/generic · 2 = moderate · 3 = deep/structural"),
+        ("notes", "anything else — free text"),
+    ]:
+        row(a, b)
+    row()
+    row("THE THREE BUCKETS", "each scored pass/fail at 70", head=True)
+    for a, b in [
+        ("Compliance", "handbook per-section requirements: required elements, structure, section length"),
+        ("Quality", "grammar, missing citations, clarity, doctoral quality, contradictions, formatting, paragraph structure"),
+        ("Deep", "committee + defense readiness: originality, methodology, literature, rigor, writing, technical depth, "
+                 "research gap, contribution-vs-RQ, significance, coherence, evidence, limitations"),
+    ]:
+        row(a, b)
+    row()
+    row("VERDICT / GRADE", "PASS = grade >= 70 · FAIL = below 70 · WARN = a borderline single check (~60-79)", head=True)
+    row()
+    row("PAPER TABS", "overall grade · verdict", head=True)
+    for p in papers:
+        s = p.get("summary", {})
+        row(p["name"], f"overall {s.get('overall_grade', '?')} · {s.get('verdict', '?')}")
+
+    ws.column_dimensions["A"].width = 20
+    ws.column_dimensions["B"].width = 98
+    ws.freeze_panes = "A2"
+
+
 def build_workbook(papers: List[Dict], out_path: str) -> str:
     """papers: [{"name", "rows": [rating dicts], "summary": {...}}]. Writes xlsx."""
     from openpyxl import Workbook
@@ -136,11 +196,16 @@ def build_workbook(papers: List[Dict], out_path: str) -> str:
 
     wb = Workbook()
 
+    # --- Index / how-to-score tab (first) ---
+    idx = wb.active
+    idx.title = _safe_sheet_name("Index", used_names)
+    _write_index(idx, papers, wrap)
+
     # --- Summary tab ---
-    ws = wb.active
-    ws.title = _safe_sheet_name("Summary", used_names)
-    summary_cols = ["paper", "overall_grade", "verdict", "checks",
-                    "pass", "warn", "fail"]
+    ws = wb.create_sheet(_safe_sheet_name("Summary", used_names))
+    summary_cols = ["paper", "overall_grade", "verdict",
+                    "compliance", "quality", "deep",
+                    "checks", "pass", "warn", "fail"]
     ws.append(summary_cols)
     for c in range(1, len(summary_cols) + 1):
         cell = ws.cell(row=1, column=c)
@@ -152,9 +217,16 @@ def build_workbook(papers: List[Dict], out_path: str) -> str:
             counts[_verdict(r.get("status", ""))] = \
                 counts.get(_verdict(r.get("status", "")), 0) + 1
         s = p.get("summary", {})
+        bk = s.get("buckets", {}) or {}
+
+        def bg(name):
+            g = (bk.get(name) or {}).get("grade")
+            return "" if g is None else g
+
         ws.append([p["name"], s.get("overall_grade", ""), s.get("verdict", ""),
+                   bg("compliance"), bg("quality"), bg("deep"),
                    len(rows), counts["PASS"], counts["WARN"], counts["FAIL"]])
-    for col, w in zip("ABCDEFG", [34, 14, 10, 9, 8, 8, 8]):
+    for col, w in zip("ABCDEFGHIJ", [34, 13, 9, 11, 9, 8, 8, 7, 7, 7]):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = "A2"
 

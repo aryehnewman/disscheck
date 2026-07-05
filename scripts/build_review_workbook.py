@@ -36,6 +36,7 @@ def _summary(eval_path: Path):
     return {
         "overall_grade": data.get("overall_grade", ""),
         "verdict": (data.get("verdict") or {}).get("status", ""),
+        "buckets": data.get("buckets", {}),
     }
 
 

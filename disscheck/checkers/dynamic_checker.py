@@ -196,15 +196,20 @@ class DynamicChapterChecker:
         )
         if fallback:
             header = (
-                f'The dissertation has no section explicitly titled '
-                f'"{section_spec.name}". The text below is the FULL CHAPTER. Decide '
-                f'whether each requirement is satisfied anywhere in it: a requirement '
-                f'is met if the chapter addresses it, even under a different heading or '
-                f'none at all. Only FAIL a requirement if the chapter genuinely does '
-                f'not address it. The statistics are for the whole chapter, so do not '
-                f'fail length requirements for being long.'
+                f'The chapter has no heading that exactly matches '
+                f'"{section_spec.name}", so the FULL CHAPTER is provided below. '
+                f'FIRST, locate the part of the chapter that plays the role of '
+                f'"{section_spec.name}" -- it may sit under a different heading, or '
+                f'be an untitled passage such as the chapter\'s opening. Evaluate '
+                f'each requirement ONLY against that part. Do NOT pass a requirement '
+                f'just because the content appears elsewhere in a section that serves '
+                f'a different purpose (e.g. do not credit an overview/introduction '
+                f'for material that actually lives in the Problem Statement or '
+                f'Significance). If the "{section_spec.name}" role is genuinely '
+                f'absent from the chapter, FAIL the requirement. The statistics are '
+                f'for the whole chapter, so do not fail length requirements for being long.'
             )
-            content_label = "FULL CHAPTER CONTENT"
+            content_label = f"FULL CHAPTER CONTENT (focus on the '{section_spec.name}' portion)"
         else:
             header = f"SECTION: {section_spec.name}"
             content_label = "SECTION CONTENT"
@@ -253,11 +258,14 @@ RESPOND WITH ONLY THIS JSON:
   {{"check": "Requirement Name", "status": "PASS", "grade": 85, "reason": "Explanation", "action": ""}}
 ]"""
 
-        # Retry once on an empty/unparseable response so a transient LLM blip
-        # doesn't drop the whole section to "evaluation failed".
+        # Retry several times on an empty/unparseable response so a transient LLM
+        # blip doesn't drop the whole section to "evaluation failed". Give later
+        # attempts a bit more room in case truncation was the cause.
         parsed = None
-        for _attempt in range(2):
-            result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.1, max_tokens=3000)
+        for attempt in range(4):
+            max_tokens = 3000 if attempt < 2 else 5000
+            result_text = self.llm.complete(system_prompt, user_prompt,
+                                            temperature=0.1, max_tokens=max_tokens)
             parsed = parse_json_response(result_text)
             if parsed is not None:
                 break
