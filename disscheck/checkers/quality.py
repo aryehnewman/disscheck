@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 import json
 import textwrap
 import datetime
@@ -201,16 +202,20 @@ Grading scale: 80-100 PASS, 60-79 WARN, below 60 FAIL. For WARN/FAIL always incl
 specific actionable "action". Be thorough but fair. Return valid JSON only."""
 
         # Reasoning models occasionally return an empty or unparseable response;
-        # retry once so a transient blip doesn't become a hard "analysis failed".
-        for attempt in range(2):
+        # retry a few times (with more room on later attempts) so a transient blip
+        # doesn't drop a whole chapter's quality data.
+        for attempt in range(4):
+            max_tok = 8000 if attempt < 2 else 12000
             result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.2,
-                                            max_tokens=8000, thinking_budget=self.config.thinking_tokens(10000))
+                                            max_tokens=max_tok, thinking_budget=self.config.thinking_tokens(10000))
             result = parse_json_response(result_text) if result_text else None
             if isinstance(result, dict):
                 return result
             if result_text and os.environ.get("DEBUG_JSON"):
                 print(f"\n[DEBUG] Quality check raw response attempt {attempt + 1} "
                       f"(first 500 chars):\n{repr(result_text[:500])}")
+            if attempt < 3:
+                time.sleep(1.5 * (attempt + 1))  # let a transient blip clear
         return None
 
     # ------------------------------------------------------------------
@@ -283,17 +288,20 @@ As committee chair, evaluate each criterion against normal doctoral-dissertation
 
 Judge against a typical doctoral dissertation, not an elite program. In every assessment and concern, state issues plainly and specifically, grounded in the text -- do NOT compare the work to elite/top-tier institutions and do NOT use hyperbole (e.g., "shocking", "unacceptable", "entirely unsuitable", "unbefitting an elite institution"). Be rigorous, specific, and constructive."""
 
-        # Retry once on an empty/unparseable response (same rationale as above).
+        # Retry on an empty/unparseable response (same rationale as above).
         result = None
-        for attempt in range(2):
+        for attempt in range(4):
+            max_tok = 8000 if attempt < 2 else 12000
             result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.3,
-                                            max_tokens=8000, thinking_budget=self.config.thinking_tokens(10000))
+                                            max_tokens=max_tok, thinking_budget=self.config.thinking_tokens(10000))
             result = parse_json_response(result_text) if result_text else None
             if isinstance(result, dict):
                 break
             if result_text and os.environ.get("DEBUG_JSON"):
                 print(f"\n[DEBUG] Committee raw response attempt {attempt + 1} "
                       f"(first 500 chars):\n{repr(result_text[:500])}")
+            if attempt < 3:
+                time.sleep(1.5 * (attempt + 1))  # let a transient blip clear
         if not isinstance(result, dict):
             return {"error": "Failed to parse JSON response"}
         result["word_count"] = word_count
@@ -430,18 +438,21 @@ CONTEXT:
 
 Judge against a typical doctoral dissertation, not an elite program. In every assessment, concern, and statement, state issues plainly and specifically, grounded in the text -- do NOT compare the work to elite/top-tier institutions and do NOT use hyperbole (e.g., "shocking", "unacceptable", "entirely unsuitable"). Be rigorous, specific, and constructive."""
 
-        # Retry once on an empty/unparseable response (same rationale as the
+        # Retry on an empty/unparseable response (same rationale as the
         # quality and committee passes above).
         result = None
-        for attempt in range(2):
+        for attempt in range(4):
+            max_tok = 8000 if attempt < 2 else 12000
             result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.3,
-                                            max_tokens=8000, thinking_budget=self.config.thinking_tokens(10000))
+                                            max_tokens=max_tok, thinking_budget=self.config.thinking_tokens(10000))
             result = parse_json_response(result_text) if result_text else None
             if isinstance(result, dict):
                 break
             if result_text and os.environ.get("DEBUG_JSON"):
                 print(f"\n[DEBUG] Defense review raw response attempt {attempt + 1} "
                       f"(first 500 chars):\n{repr(result_text[:500])}")
+            if attempt < 3:
+                time.sleep(1.5 * (attempt + 1))  # let a transient blip clear
         if not isinstance(result, dict):
             return {"error": "Failed to parse JSON response"}
         return result

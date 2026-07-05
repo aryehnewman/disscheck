@@ -9,6 +9,7 @@ single check engine - there are no per-chapter hardcoded classes.
 from __future__ import annotations
 
 import re
+import time
 from pathlib import Path
 from typing import List, Dict, Optional
 
@@ -277,6 +278,11 @@ RESPOND WITH ONLY THIS JSON:
             parsed = parse_json_response(result_text)
             if parsed is not None:
                 break
+            if attempt < 3:
+                # Space out retries so a brief API blip (empty/error response)
+                # can clear, instead of all four attempts hitting one bad window
+                # and dropping the whole section to "evaluation failed".
+                time.sleep(1.5 * (attempt + 1))
         if parsed is None:
             return []
         if isinstance(parsed, dict):
