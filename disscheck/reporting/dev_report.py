@@ -55,7 +55,7 @@ _DIMENSIONS = {
     "Limitations & Validity":       ("defense", "is_limitations_addressed"),
 }
 
-_ICON = {"PASS": "✅", "WARN": "⚠️", "FAIL": "❌"}
+_ICON = {"PASS": "✅", "WARN": "⚠️", "FAIL": "❌", "N/A": "➖"}
 _PREFIX = re.compile(r"^Ch(?:apter)?\s*\d+:\s*")      # strip "Ch1: " / "Chapter 1: "
 _CH_NUM = re.compile(r"Chapter\s+(\d+)")
 
@@ -79,7 +79,7 @@ def _grade(r: CheckResult):
 
 
 def _worst(statuses) -> str:
-    for s in ("FAIL", "WARN", "PASS"):
+    for s in ("FAIL", "WARN", "PASS", "N/A"):
         if s in statuses:
             return s
     return ""
@@ -227,12 +227,14 @@ def _render_report(result: EvaluationResult, check_results: List[CheckResult]) -
     out.append(f"Requirements: {result.requirements_source} · "
                f"Model: {result.model_used} · Run: {result.timestamp}\n")
 
-    total = len(check_results)
     passed = sum(1 for r in check_results if r.status == Status.PASS)
     warned = sum(1 for r in check_results if r.status == Status.WARNING)
     failed = sum(1 for r in check_results if r.status == Status.FAIL)
-    out.append(f"**Checks:** {total} total — ✅ {passed} pass · "
-               f"⚠️ {warned} warn · ❌ {failed} fail\n")
+    na = sum(1 for r in check_results if r.status == Status.NA)
+    scored = passed + warned + failed
+    na_note = f" · ➖ {na} n/a" if na else ""
+    out.append(f"**Checks:** {scored} scored — ✅ {passed} pass · "
+               f"⚠️ {warned} warn · ❌ {failed} fail{na_note}\n")
 
     if result.buckets:
         parts = []

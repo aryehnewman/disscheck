@@ -248,14 +248,22 @@ GRADING SCALE:
 
 For EACH requirement, provide:
 1. "check" - the requirement name
-2. "status" - "PASS" (grade >= 70), "WARN" (60-69), or "FAIL" (< 60)
-3. "grade" - numeric score 0-100
+2. "status" - "PASS" (grade >= 70), "WARN" (60-69), "FAIL" (< 60), or "N/A"
+3. "grade" - numeric score 0-100 (use null when status is "N/A")
 4. "reason" - brief explanation
-5. "action" - specific action item if WARN or FAIL, empty string if PASS
+5. "action" - specific action item if WARN or FAIL, empty string if PASS or N/A
+
+USE "N/A" ONLY when a requirement is WHOLLY INAPPLICABLE to this study's design --
+e.g. human-subjects requirements (informed consent, recruitment, participant
+demographics, IRB) for a study with NO human participants, or an OPTIONAL section
+that is legitimately not included. Do NOT use "N/A" to excuse a requirement that
+partly applies: if any part of it applies, grade that part strictly as
+PASS/WARN/FAIL. When in doubt, do NOT use N/A.
 
 RESPOND WITH ONLY THIS JSON:
 [
-  {{"check": "Requirement Name", "status": "PASS", "grade": 85, "reason": "Explanation", "action": ""}}
+  {{"check": "Requirement Name", "status": "PASS", "grade": 85, "reason": "Explanation", "action": ""}},
+  {{"check": "Inapplicable Requirement", "status": "N/A", "grade": null, "reason": "Why it wholly does not apply", "action": ""}}
 ]"""
 
         # Retry several times on an empty/unparseable response so a transient LLM
@@ -374,13 +382,20 @@ RESPOND WITH ONLY THIS JSON:
                         status, icon = Status.PASS, "✅"
                     elif status_str == "WARN":
                         status, icon = Status.WARNING, "⚠️"
+                    elif status_str in ("N/A", "NA", "N-A", "NOT APPLICABLE"):
+                        status, icon = Status.NA, "➖"
                     else:
                         status, icon = Status.FAIL, "❌"
+
+                    # An N/A requirement is not graded (it is excluded from the
+                    # bucket average), regardless of any number the model returned.
+                    if status == Status.NA:
+                        grade = None
 
                     grade_str = f" [{grade}]" if grade is not None else ""
                     print(f"  {icon}{grade_str} {check_name}")
                     print(f"      > {reason}")
-                    if action and status != Status.PASS:
+                    if action and status not in (Status.PASS, Status.NA):
                         print(f"      Action: {action}")
 
                     details = {"model": self.model, "source": self.handbook.source}
@@ -417,10 +432,14 @@ RESPOND WITH ONLY THIS JSON:
         passed = sum(1 for r in self.results if r.status == Status.PASS)
         failed = sum(1 for r in self.results if r.status == Status.FAIL)
         warned = sum(1 for r in self.results if r.status == Status.WARNING)
-        total = len(self.results)
+        na = sum(1 for r in self.results if r.status == Status.NA)
+        scored = passed + failed + warned
         print(f"\n  ✅ PASSED:   {passed}")
         print(f"  ❌ FAILED:   {failed}")
         print(f"  ⚠️  WARNINGS: {warned}")
-        print(f"\n  Total: {total}")
-        if total > 0:
-            print(f"  Compliance: {(passed / total) * 100:.1f}%")
+        if na:
+            print(f"  ➖ N/A:      {na}")
+        na_note = f" ({na} N/A excluded)" if na else ""
+        print(f"\n  Scored: {scored}{na_note}")
+        if scored > 0:
+            print(f"  Compliance: {(passed / scored) * 100:.1f}%")

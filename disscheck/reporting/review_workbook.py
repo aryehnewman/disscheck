@@ -57,17 +57,31 @@ _ORDER = ["Compliance", "Grammar", "Citations", "Clarity", "Structure",
           "Research gap", "Contribution vs RQ", "Significance",
           "Coherence", "Evidence", "Limitations"]
 
-TOOL_COLUMNS = ["category", "location", "check", "verdict", "grade",
+# "bucket" tags each check as one of the three scored buckets (matches
+# scoring.bucket_of): compliance vs quality vs deep (committee + defense).
+TOOL_COLUMNS = ["bucket", "category", "location", "check", "verdict", "grade",
                 "tool_feedback", "suggested_fix"]
 RATER_COLUMNS = ["is_accurate", "recommend_fix", "feedback_depth", "notes"]
 COLUMNS = TOOL_COLUMNS + RATER_COLUMNS
 
+# Human categories that roll up into the "quality" bucket; every non-Compliance
+# category that isn't one of these is "deep" (committee review + defense readiness).
+_QUALITY_CATS = {"Grammar", "Citations", "Clarity", "Doctoral quality",
+                 "Consistency", "Formatting", "Structure"}
+
 _COMPLIANCE_RULE = re.compile(r"^Ch(?:apter)?\s*(\d+):\s*(.*)$")
 _VERDICT_FILL = {"PASS": "C6EFCE", "WARN": "FFEB9C", "FAIL": "FFC7CE"}
 _VERDICT_FONT = {"PASS": "006100", "WARN": "9C6500", "FAIL": "9C0006"}
-_WIDTHS = {"category": 22, "location": 26, "check": 30, "verdict": 9, "grade": 7,
-           "tool_feedback": 78, "suggested_fix": 60, "is_accurate": 12,
+_WIDTHS = {"bucket": 11, "category": 22, "location": 26, "check": 30, "verdict": 9,
+           "grade": 7, "tool_feedback": 78, "suggested_fix": 60, "is_accurate": 12,
            "recommend_fix": 14, "feedback_depth": 16, "notes": 32}
+
+
+def bucket_for(category: str) -> str:
+    """Roll a check's category up into compliance / quality / deep."""
+    if category == "Compliance":
+        return "compliance"
+    return "quality" if category in _QUALITY_CATS else "deep"
 
 
 def classify(category_col: str, rule: str):
@@ -94,6 +108,7 @@ def _verdict(status: str) -> str:
 def row_from_rating(r: Dict) -> Dict:
     category, location, check = classify(r.get("category", ""), r.get("rule", ""))
     return {
+        "bucket": bucket_for(category),
         "category": category,
         "location": location,
         "check": check,

@@ -142,6 +142,25 @@ def test_bucket_scoring():
     assert Scorer(low, config=Config()).compute().verdict.status == "FAIL"
 
 
+def test_na_excluded_from_scoring():
+    # A wholly-inapplicable requirement (Status.NA, no grade) must not affect the
+    # grade, the check count, the pass rate, or generate a priority action.
+    results = [
+        CheckResult("Ch3: Procedures - Informed Consent", Status.NA,
+                    "No human subjects.", "Chapter 3", {}),          # no grade
+        CheckResult("Ch3: Procedures - Data Collection", Status.PASS,
+                    "Documented.", "Chapter 3", {"grade": 90}),
+    ]
+    res = Scorer(results, config=Config()).compute()
+    assert res.buckets["compliance"]["grade"] == 90.0         # only the graded PASS
+    assert res.buckets["compliance"]["n_checks"] == 1         # N/A not counted
+    assert res.overall_compliance_rate == 1.0                 # 1 scored check, passed
+    ch3 = next(c for c in res.chapters if c.number == 3)
+    assert ch3.compliance_rate == 1.0                         # per-chapter rate excludes N/A too
+    assert all(a.section != "Ch3: Procedures - Informed Consent"
+               for a in res.verdict.priority_actions)         # no action for N/A
+
+
 # --- rating sheet ----------------------------------------------------------
 
 def test_rating_sheet_export(tmp_path):
@@ -257,6 +276,10 @@ def test_review_workbook_build(tmp_path):
     verdicts = {ws.cell(row=r, column=COLUMNS.index("verdict") + 1).value
                 for r in range(2, ws.max_row + 1)}
     assert verdicts == {"PASS", "FAIL"}
+    # Each check is tagged with its scoring bucket.
+    buckets = {ws.cell(row=r, column=COLUMNS.index("bucket") + 1).value
+               for r in range(2, ws.max_row + 1)}
+    assert buckets == {"compliance", "quality"}
 
 
 # --- multi-model / thinking variants ---------------------------------------

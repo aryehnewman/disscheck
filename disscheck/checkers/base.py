@@ -32,6 +32,7 @@ class Status(Enum):
     PASS = "PASS"
     FAIL = "FAIL"
     WARNING = "WARNING"
+    NA = "N/A"          # requirement wholly inapplicable to this study; not graded
 
 
 @dataclass

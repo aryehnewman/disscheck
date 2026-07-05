@@ -169,8 +169,12 @@ class Scorer:
         present = [buckets[b]["grade"] for b in BUCKETS if buckets[b]["grade"] is not None]
         overall = round(sum(present) / len(present), 1) if present else 0.0
 
-        total = len(self.check_results)
-        passed = sum(1 for r in self.check_results if r.status == Status.PASS)
+        # N/A checks (wholly-inapplicable requirements) are not scored: they
+        # already carry no grade (so they don't affect bucket averages) and are
+        # excluded from the pass-rate denominator here.
+        scored = [r for r in self.check_results if r.status != Status.NA]
+        total = len(scored)
+        passed = sum(1 for r in scored if r.status == Status.PASS)
         compliance_rate = passed / total if total > 0 else 0.0
 
         verdict = self._generate_verdict(buckets, overall)
@@ -217,7 +221,9 @@ class Scorer:
             passed = sum(1 for r in results if r.status == Status.PASS)
             warned = sum(1 for r in results if r.status == Status.WARNING)
             failed = sum(1 for r in results if r.status == Status.FAIL)
-            total = len(results)
+            # N/A requirements (wholly inapplicable to this study) are excluded
+            # from the denominator so they neither help nor hurt the chapter rate.
+            total = passed + warned + failed
 
             if total > 0:
                 grade = ((passed * 90) + (warned * 65) + (failed * 30)) / total
@@ -275,7 +281,7 @@ class Scorer:
 
         strengths = []
         pass_count = sum(1 for r in self.check_results if r.status == Status.PASS)
-        total = len(self.check_results)
+        total = sum(1 for r in self.check_results if r.status != Status.NA)
         if pass_count > 0:
             strengths.append(f"{pass_count}/{total} checks passed")
 
