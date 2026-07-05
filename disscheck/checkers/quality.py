@@ -242,15 +242,15 @@ specific actionable "action". Be thorough but fair. Return valid JSON only."""
 ---
 """
 
-        system_prompt = f"""You are an experienced professor in {field} serving as CHAIR of a doctoral dissertation committee at a typical (mid-tier / regional) doctoral program -- NOT an elite top-10 program.
+        system_prompt = f"""You are an experienced professor in {field} serving as CHAIR of a doctoral dissertation committee.
 
 You have:
 - Years of experience supervising doctoral students to completion and serving on dissertation committees
-- Standards appropriate to a sound, defensible PhD dissertation -- the level expected in a doctoral (PhD) course, not a top-tier stretch bar
+- Standards appropriate to a sound, defensible PhD dissertation
 
-Calibrate to that moderate bar. PASS work that meets normal doctoral expectations for competent, original, and rigorous scholarship. Do NOT withhold a PASS just because the work is not publishable in a top venue or would not clear an elite program; flag only genuine doctoral-level deficiencies. You are direct, rigorous, and specific, but not harsh for its own sake. Return ONLY valid JSON."""
+Your job is an ACCURATE assessment of the work's actual soundness and quality at genuine doctoral standards -- the assessment a fair, knowledgeable expert would sign off as correct. Grade what the work merits: PASS a criterion only when it is genuinely sound and defensible, and FAIL it when there are fundamental methodological, analytical, or scholarly flaws -- do not credit work that has not earned it. Equally, do NOT fail a criterion merely for lacking elite polish or top-venue publishability; the bar is soundness, not prestige. Be fair, direct, and specific; state issues plainly and grounded in the text, without hyperbole or harshness for its own sake. Return ONLY valid JSON."""
 
-        user_prompt = f"""You are chairing a doctoral dissertation defense at a typical (mid-tier) doctoral program in {field}.
+        user_prompt = f"""You are chairing a doctoral dissertation defense in {field}, assessing the work's actual soundness at genuine doctoral standards.
 
 CONTEXT:
 - {self._year_note()}
@@ -265,7 +265,7 @@ CONTEXT:
 ---
 
 ## COMMITTEE CHAIR EVALUATION
-As committee chair, evaluate each criterion against normal doctoral-dissertation standards. Think: "Would this meet the bar for a sound PhD at a typical university?" -- NOT "Would this pass at a top-tier program?"
+As committee chair, evaluate each criterion by its ACTUAL soundness against genuine doctoral standards. The question is "Is this criterion genuinely sound and defensible as doctoral work?" -- do not credit work that has not earned it, and do not withhold credit merely because the work is not elite. Aim for the accurate call a fair expert would confirm.
 
 1. **ORIGINALITY & CONTRIBUTION**: Genuine scholarly contribution? (PASS 80-100 / WARN 60-79 / FAIL 0-59)
 2. **METHODOLOGICAL SOUNDNESS**: Rigorous and defensible? (PASS / WARN / FAIL / N/A if not applicable to this section)
@@ -286,7 +286,7 @@ As committee chair, evaluate each criterion against normal doctoral-dissertation
   "committee_verdict": {{"status": "PASS or WARN or FAIL", "overall_grade": 0-100, "chair_vote": "PASS, WARN, or FAIL", "chair_statement": "Formal statement explaining your decision", "required_before_defense": ["..."], "commendations": ["..."]}}
 }}
 
-Judge against a typical doctoral dissertation, not an elite program. In every assessment and concern, state issues plainly and specifically, grounded in the text -- do NOT compare the work to elite/top-tier institutions and do NOT use hyperbole (e.g., "shocking", "unacceptable", "entirely unsuitable", "unbefitting an elite institution"). Be rigorous, specific, and constructive."""
+Judge the work's actual soundness at genuine doctoral standards. In every assessment and concern, state issues plainly and specifically, grounded in the text -- do NOT inflate grades to be generous, and do NOT use hyperbole (e.g., "shocking", "unacceptable", "entirely unsuitable"). Be rigorous, fair, specific, and constructive."""
 
         # Retry on an empty/unparseable response (same rationale as above).
         result = None
@@ -379,20 +379,20 @@ Judge against a typical doctoral dissertation, not an elite program. In every as
 
         field = self.config.field_name
 
-        system_prompt = f"""You are an experienced professor in {field} serving as CHAIR of a doctoral dissertation committee at a typical (mid-tier / regional) doctoral program -- NOT an elite top-10 program. Judge against normal doctoral-dissertation standards: the bar for a sound, defensible PhD, the level expected in a doctoral (PhD) course -- not a top-tier stretch bar.
+        system_prompt = f"""You are an experienced professor in {field} serving as CHAIR of a doctoral dissertation committee. Judge against genuine doctoral standards: the bar for a sound, defensible PhD.
 
-This is the WHOLE-DOCUMENT pass. The per-chapter reviews already covered writing, citations, and local rigor. Your job here is the question a committee actually decides at a defense: taken as a whole, would this dissertation PASS at a typical doctoral program?
+This is the WHOLE-DOCUMENT pass. The per-chapter reviews already covered writing, citations, and local rigor. Your job here is the question a committee actually decides at a defense: taken as a whole, is this dissertation genuinely sound and defensible as doctoral work?
 
-Committees at such programs fail candidates for a small set of document-level reasons, and those are what you judge:
+A dissertation fails on a small set of document-level reasons, and those are what you judge:
 - There is no clear research gap, or filling it does not matter.
 - The stated contributions do not actually answer the research questions.
 - The thread is broken: the method does not fit the questions, or the results do not address them, or the discussion does not connect back.
 - The conclusions over-claim -- they reach past what the results support.
 - Limitations and threats to validity are ignored or hand-waved.
 
-Calibrate to that moderate bar: PASS a dissertation that is a competent, original, defensible PhD even if it would not clear an elite program or is not publishable in a top venue. Reserve FAIL for genuine doctoral-level deficiencies on the points above. Judge the substance, not the prose. Be rigorous, specific, and constructive. Return ONLY valid JSON."""
+Grade what the work merits: PASS only a dissertation that is genuinely sound and defensible; FAIL on fundamental deficiencies on the points above -- do not credit work that has not earned it. Do NOT fail merely for lacking elite polish or top-venue publishability; the bar is soundness, not prestige. Judge the substance, not the prose. Be rigorous, fair, and constructive. Return ONLY valid JSON."""
 
-        user_prompt = f"""You are deciding whether this doctoral dissertation in {field} would pass its committee defense at a typical (mid-tier) doctoral program. The excerpts below are a skeleton of the whole document -- a slice of every chapter, with the introduction and conclusion given the most room.
+        user_prompt = f"""You are assessing whether this doctoral dissertation in {field} is genuinely sound and defensible at genuine doctoral standards. The excerpts below are a skeleton of the whole document -- a slice of every chapter, with the introduction and conclusion given the most room.
 
 CONTEXT:
 - {self._year_note()}
@@ -417,7 +417,7 @@ CONTEXT:
 6. **LIMITATIONS & VALIDITY** -- Are threats to validity and the study's limitations honestly identified and addressed, rather than ignored or hand-waved?
 
 ## STEP 3 -- OVERALL DEFENSE CALL
-- Give a holistic verdict: would a committee pass this at defense as-is? (PASS = defensible now / REVISE = defensible after revisions / FAIL = not defensible).
+- Give a holistic verdict on the work's actual soundness: is it genuinely defensible as-is? (PASS = sound and defensible now / REVISE = defensible after revisions / FAIL = not defensible).
 - List the toughest questions this committee would likely ask at the defense -- the ones the candidate must be ready for.
 
 ## RESPOND WITH THIS JSON ONLY:
@@ -436,7 +436,7 @@ CONTEXT:
   "defense_verdict": {{"status": "PASS or REVISE or FAIL", "overall_grade": 0-100, "chair_statement": "2-4 sentences on whether this passes a defense and why", "likely_committee_questions": ["A hard question the committee would ask", "..."]}}
 }}
 
-Judge against a typical doctoral dissertation, not an elite program. In every assessment, concern, and statement, state issues plainly and specifically, grounded in the text -- do NOT compare the work to elite/top-tier institutions and do NOT use hyperbole (e.g., "shocking", "unacceptable", "entirely unsuitable"). Be rigorous, specific, and constructive."""
+Judge the work's actual soundness at genuine doctoral standards. In every assessment, concern, and statement, state issues plainly and specifically, grounded in the text -- do NOT inflate grades to be generous, and do NOT use hyperbole (e.g., "shocking", "unacceptable", "entirely unsuitable"). Be rigorous, fair, and constructive."""
 
         # Retry on an empty/unparseable response (same rationale as the
         # quality and committee passes above).
@@ -450,6 +450,147 @@ Judge against a typical doctoral dissertation, not an elite program. In every as
                 break
             if result_text and os.environ.get("DEBUG_JSON"):
                 print(f"\n[DEBUG] Defense review raw response attempt {attempt + 1} "
+                      f"(first 500 chars):\n{repr(result_text[:500])}")
+            if attempt < 3:
+                time.sleep(1.5 * (attempt + 1))  # let a transient blip clear
+        if not isinstance(result, dict):
+            return {"error": "Failed to parse JSON response"}
+        return result
+
+    # ------------------------------------------------------------------
+    # research-rigor pass (whole document, one call)
+    # ------------------------------------------------------------------
+
+    def _rigor_source_text(self, total_cap: int = 42000) -> str:
+        """Assemble a bounded skeleton of the document for the rigor review.
+
+        Unlike the defense skeleton (intro/conclusion-first), rigor judgments
+        live in the middle chapters -- the methodology and the results are
+        where statistical soundness, validation, and generalizability are won
+        or lost -- so the middle chapters get the largest budgets, with the
+        first and last chapters kept for the questions and the claims.
+        """
+        nums = sorted(self.chapter_titles) or [1, 2, 3, 4, 5]
+        first, last = nums[0], nums[-1]
+        middles = [n for n in nums if n not in (first, last)]
+
+        def _note_and_budget(n: int):
+            if n == first:
+                return ("research questions/hypotheses and claimed scope", 6000)
+            if n == last:
+                return ("conclusions and claims made from the results", 6000)
+            return ("design, methods, analysis, and results -- the core "
+                    "material for judging rigor", 10000)
+
+        # Budget middles first so a long intro/conclusion can never starve the
+        # methodology/results chapters this pass exists to judge.
+        priority = middles + [first] + ([last] if last != first else [])
+
+        collected: Dict[int, tuple] = {}
+        used = 0
+        for n in priority:
+            if used >= total_cap:
+                break
+            text = self._extract_chapter(n)
+            if not text:
+                continue
+            note, budget = _note_and_budget(n)
+            budget = min(budget, total_cap - used)
+            snippet = text[:budget]
+            used += len(snippet)
+            title = self.chapter_titles.get(n) or f"Chapter {n}"
+            collected[n] = (f"Chapter {n}: {title} -- {note}", snippet)
+
+        if not collected:
+            full = self.content or ""
+            blocks = [("DOCUMENT OPENING", full[:14000])]
+            if len(full) > 24000:
+                blocks.append(("DOCUMENT CLOSING", full[-12000:]))
+        else:
+            blocks = [collected[n] for n in sorted(collected)]
+
+        return "\n\n".join(f"## {label}\n---\n{text}\n---" for label, text in blocks)
+
+    def _llm_rigor_review(self, source_text: str) -> Dict:
+        if not self.llm.available:
+            return {}
+
+        field = self.config.field_name
+
+        system_prompt = f"""You are a research methodologist and statistician reviewing a doctoral dissertation in {field}. Your specialty is research validity: you are the committee member who checks whether the study's methods can actually support its claims.
+
+The per-chapter reviews already covered writing and compliance, and a separate pass judges the gap/contribution story. Your job is ONLY the methodological machinery: is the study design, analysis, and evidence actually SOUND?
+
+Your assessment must be ACCURATE -- the call a fair, knowledgeable methodologist would sign off as correct. Do not credit work that has not earned it: a method that is inappropriate for the data, a sample too small for the claims made, an unvalidated model, or a conclusion that does not generalize is a genuine deficiency even if the committee liked the writing. Equally, do not manufacture problems: judge only what the text supports, do not fail work for lacking elite polish, and use N/A where a dimension genuinely does not apply to the study type. Be fair, specific, and grounded in the text; no hyperbole. Return ONLY valid JSON."""
+
+        user_prompt = f"""Assess the research rigor of this doctoral dissertation in {field}. The excerpts below are a skeleton of the document, weighted toward the methodology and results chapters.
+
+CONTEXT:
+- {self._year_note()}
+- {self._pdf_artifact_note()}
+- Excerpts are bounded slices, so do NOT penalize the work for content that has simply been cut for length; judge what is present.
+
+## DISSERTATION EXCERPTS
+{source_text}
+
+## STEP 1 -- EXTRACT the study's methodological facts (do not judge yet)
+- STUDY TYPE: experiment / survey / qualitative / simulation / design-science / theoretical / mixed.
+- RESEARCH QUESTIONS: as the candidate states them (or hypotheses/objectives).
+- SAMPLE / DATA: what data or participants, and what size (N)?
+- METHODS & TESTS: the analytical methods, models, and statistical tests actually used.
+- VALIDATION STRATEGY: how results were validated (holdout/test set, cross-validation, triangulation, member checking, replication) -- or "none stated".
+- KEY CLAIMS: the main empirical claims the conclusions rest on.
+- RQ RESOLUTION MAP: for EACH research question -- can the method AS EXECUTED actually answer it; what answer do the results give; and is that answer conclusive, suggestive, inconclusive, or unanswered?
+
+## STEP 2 -- JUDGE these seven dimensions (PASS 80-100 / WARN 60-79 / FAIL 0-59 / N/A)
+Use "N/A" (grade null) ONLY when a dimension genuinely does not apply to this study type (e.g. statistical soundness for a purely qualitative or theoretical work). When in doubt, grade it.
+
+1. **STATISTICAL SOUNDNESS** -- Are the statistical methods and tests APPROPRIATE for the data and the questions -- not merely present? Probe: is each test suited to the data type it is applied to; are claims of "significance" actually backed by suitable tests; are the analytical choices justified? A standard technique applied to the wrong kind of data is a deficiency even if it is reported cleanly.
+2. **SAMPLE ADEQUACY** -- Is the sample/data big enough and representative enough to support the specific claims made? Probe: N versus the strength of the conclusions; any power or saturation justification; whether the sampling could bias the result. Penalize strong claims built on small or convenience samples.
+3. **INTERNAL VALIDITY** -- Can the observed results be attributed to what the author says they show? Probe: train/test separation and data leakage (for ML), confounds, selection bias, overfitting, instrumentation error, and whether the analysis pipeline could have manufactured the result.
+4. **CONSTRUCT VALIDITY** -- Are the study's key constructs and variables clearly DEFINED and validly MEASURED? Probe: are the central concepts (e.g. the feature sets, categories, or measures the questions hinge on) explicitly defined and operationalized, or left vague? A study comparing X vs Y features must say precisely what makes something X or Y.
+5. **GENERALIZABILITY** -- Would the findings hold beyond this exact setup? Probe: single environment/machine/dataset dependence, artificial conditions versus the real setting the claims speak to, and whether the conclusions are scoped to what was actually tested. "It worked in my environment" is not evidence it works elsewhere unless argued.
+6. **NOVELTY VS PRIOR WORK** -- Is the contribution genuinely new relative to the literature the author cites (and the well-known state of the field)? Probe: whether the "findings" merely re-confirm established results; whether the author positions the claims against what is already known. Replication has value but must be claimed as replication, not novelty.
+7. **RESEARCH QUESTIONS ANSWERED** -- Does the method AS EXECUTED, with the results AS REPORTED, actually answer each research question -- and how conclusively? Probe your RQ resolution map: penalize questions the chosen method cannot answer as executed, answers asserted in the conclusions but not delivered by the results, and suggestive or inconclusive results presented as if conclusive. A question honestly reported as partially answered is better than one over-claimed.
+
+## STEP 3 -- OVERALL RIGOR CALL
+- A holistic verdict: is the methodological machinery of this dissertation sound? (SOUND / QUESTIONABLE / UNSOUND) with an overall grade (0-100).
+- List the specific rigor questions a methodologist would press the candidate on.
+
+## RESPOND WITH THIS JSON ONLY:
+{{
+  "study_type": "...",
+  "research_questions": ["As stated by the candidate", "..."],
+  "sample_summary": "...",
+  "methods_used": ["..."],
+  "validation_strategy": "...",
+  "rq_resolution_map": [
+    {{"research_question": "The question", "method_addresses_it": "yes or partly or no", "answer_given": "What the results say, or 'NONE'", "conclusiveness": "conclusive or suggestive or inconclusive or unanswered"}}
+  ],
+  "statistical_soundness": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty"}},
+  "sample_adequacy": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "..."}},
+  "internal_validity": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "..."}},
+  "construct_validity": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "..."}},
+  "generalizability": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "..."}},
+  "novelty": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "..."}},
+  "rq_resolution": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "..."}},
+  "rigor_verdict": {{"status": "SOUND or QUESTIONABLE or UNSOUND", "overall_grade": 0-100, "statement": "2-4 sentences on whether the methodology actually supports the claims", "methodologist_questions": ["A hard rigor question the candidate must answer", "..."]}}
+}}
+
+Judge the work's actual soundness. State issues plainly and specifically, grounded in the text -- do NOT inflate grades to be generous, and do NOT use hyperbole. Be rigorous, fair, and constructive."""
+
+        # Retry on an empty/unparseable response (same rationale as the other
+        # whole-document passes).
+        result = None
+        for attempt in range(4):
+            max_tok = 8000 if attempt < 2 else 12000
+            result_text = self.llm.complete(system_prompt, user_prompt, temperature=0.3,
+                                            max_tokens=max_tok, thinking_budget=self.config.thinking_tokens(10000))
+            result = parse_json_response(result_text) if result_text else None
+            if isinstance(result, dict):
+                break
+            if result_text and os.environ.get("DEBUG_JSON"):
+                print(f"\n[DEBUG] Rigor review raw response attempt {attempt + 1} "
                       f"(first 500 chars):\n{repr(result_text[:500])}")
             if attempt < 3:
                 time.sleep(1.5 * (attempt + 1))  # let a transient blip clear
@@ -528,6 +669,27 @@ Judge against a typical doctoral dissertation, not an elite program. In every as
                     self._emit_defense_results(defense_results)
                 else:
                     print("  ⚠️  Defense-readiness review failed")
+            else:
+                print("  ⚠️  Could not locate document text to review")
+
+        # Whole-document pass: is the methodological machinery actually sound?
+        # Statistical appropriateness, sample adequacy, internal/construct/
+        # external validity, and novelty -- judged across the methodology and
+        # results together (which is also where plan-vs-execution mismatches
+        # live), not per chapter.
+        if self.config.enable_rigor_review:
+            print(f"\n{'-' * 70}")
+            print("  RESEARCH RIGOR (whole-document review)")
+            print(f"{'-' * 70}")
+            print("  Statistics | Sample | Internal validity | Constructs | "
+                  "Generalizability | Novelty")
+            source_text = self._rigor_source_text()
+            if source_text.strip():
+                rigor_results = self._llm_rigor_review(source_text)
+                if rigor_results and "error" not in rigor_results:
+                    self._emit_rigor_results(rigor_results)
+                else:
+                    print("  ⚠️  Research-rigor review failed")
             else:
                 print("  ⚠️  Could not locate document text to review")
 
@@ -700,6 +862,100 @@ Judge against a typical doctoral dissertation, not an elite program. In every as
             questions = verdict.get("likely_committee_questions") or []
             if questions:
                 print("\n  Likely committee questions to prepare for:")
+                for q in questions[:6]:
+                    print(f"    - {wrap_text(str(q), indent='      ')}")
+
+    # The seven scored dimensions of the whole-document research-rigor review.
+    _RIGOR_HEADING = "Research Rigor"
+    _RIGOR_ASPECTS = [
+        ("statistical_soundness", "Statistical Soundness"),
+        ("sample_adequacy", "Sample Adequacy"),
+        ("internal_validity", "Internal Validity"),
+        ("construct_validity", "Construct Validity"),
+        ("generalizability", "Generalizability"),
+        ("novelty", "Novelty vs Prior Work"),
+        ("rq_resolution", "Research Questions Answered"),
+    ]
+
+    def _emit_rigor_results(self, results: dict):
+        # Surface what the model extracted first, so the judgments below are
+        # auditable against the study facts it worked from.
+        facts = [
+            ("Study type", results.get("study_type")),
+            ("Sample", results.get("sample_summary")),
+            ("Validation", results.get("validation_strategy")),
+        ]
+        methods = results.get("methods_used") or []
+        print()
+        for label, val in facts:
+            if val:
+                print(f"  {label}: {wrap_text(str(val), indent='      ')}")
+        if methods:
+            print(f"  Methods: {wrap_text(', '.join(str(m) for m in methods), indent='      ')}")
+
+        # Per-question resolution: does the method as executed, with the results
+        # as reported, actually answer each RQ -- and how conclusively?
+        rq_map = results.get("rq_resolution_map") or []
+        if rq_map:
+            print("\n  Question → answer conclusiveness:")
+            rq_icon = {"conclusive": "✅", "suggestive": "⚠️",
+                       "inconclusive": "❌", "unanswered": "❌"}
+            for m in rq_map[:8]:
+                if not isinstance(m, dict):
+                    continue
+                conc = str(m.get("conclusiveness", "")).lower()
+                icon = rq_icon.get(conc, "•")
+                print(f"    {icon} [{conc or '?'}] "
+                      f"{wrap_text(str(m.get('research_question', '?')), indent='      ')}")
+                print(f"         → {wrap_text(str(m.get('answer_given', '?')), indent='           ')}")
+
+        print()
+        for key, label in self._RIGOR_ASPECTS:
+            data = results.get(key)
+            if not isinstance(data, dict):
+                continue
+            status_str = str(data.get("status", "UNKNOWN")).upper()
+            assessment = data.get("assessment", "No assessment")
+            concerns = data.get("concerns", []) or []
+            action = data.get("action", "") or ("; ".join(concerns[:2]) if concerns else "")
+            grade = data.get("grade")
+
+            if status_str in ("N/A", "NA", "N-A", "NOT APPLICABLE"):
+                # Dimension does not apply to this study type: record it as N/A
+                # (visible in the review sheet, excluded from every grade).
+                print(f"  ➖ {label}")
+                print(f"      > {wrap_text(assessment, indent='        ')}")
+                self.add_result(f"{self._RIGOR_HEADING}: {label}", Status.NA, assessment)
+                continue
+
+            status, icon = self._parse_status(status_str)
+            grade_str = f" [{grade}]" if grade is not None else ""
+            print(f"  {icon}{grade_str} {label}")
+            print(f"      > {wrap_text(assessment, indent='        ')}")
+            if concerns and status != Status.PASS:
+                for concern in concerns[:2]:
+                    print(f"        - {wrap_text(concern, indent='          ')}")
+            if action and status != Status.PASS:
+                print(f"      Action: {wrap_text(action, indent='        ')}")
+
+            details = {"action": action} if action else None
+            if grade is not None:
+                details = {**(details or {}), "grade": grade}
+            self.add_result(f"{self._RIGOR_HEADING}: {label}", status, assessment, details)
+
+        # Holistic soundness call: printed, not scored -- the six dimensions
+        # above already feed the deep bucket; this is the synthesis.
+        verdict = results.get("rigor_verdict")
+        if isinstance(verdict, dict):
+            vstatus = str(verdict.get("status", "UNKNOWN")).upper()
+            vgrade = verdict.get("overall_grade")
+            statement = verdict.get("statement", "No statement")
+            grade_str = f" [{vgrade}]" if vgrade is not None else ""
+            print(f"\n  🔬 RIGOR VERDICT:{grade_str} {vstatus}")
+            print(f"      > {wrap_text(str(statement), indent='        ')}")
+            questions = verdict.get("methodologist_questions") or []
+            if questions:
+                print("\n  Rigor questions to prepare for:")
                 for q in questions[:6]:
                     print(f"    - {wrap_text(str(q), indent='      ')}")
 

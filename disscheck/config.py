@@ -103,6 +103,11 @@ class Config:
     # bargain, the problem->questions->method->results->contribution thread,
     # whether claims are supported by evidence, and limitations/validity.
     enable_defense_review: bool = True
+    # Whole-document strict research-rigor / validity review: a demanding
+    # methodologist's pass over statistical conclusion, internal, construct, and
+    # external validity plus originality -- deliberately stricter than the
+    # (mid-tier-calibrated) committee/defense passes. Scores into the deep bucket.
+    enable_rigor_review: bool = True
 
     # --- max characters of section text sent to the LLM per call ---
     max_section_chars: int = 30000

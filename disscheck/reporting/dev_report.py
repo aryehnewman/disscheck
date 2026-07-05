@@ -53,6 +53,14 @@ _DIMENSIONS = {
     "Coherence (Golden Thread)":    ("defense", "is_coherent"),
     "Claims Supported by Evidence": ("defense", "is_evidence_based"),
     "Limitations & Validity":       ("defense", "is_limitations_addressed"),
+    # Whole-document research-rigor review.
+    "Statistical Soundness":        ("rigor", "is_statistically_sound"),
+    "Sample Adequacy":              ("rigor", "is_sample_adequate"),
+    "Internal Validity":            ("rigor", "is_internally_valid"),
+    "Construct Validity":           ("rigor", "is_construct_valid"),
+    "Generalizability":             ("rigor", "is_generalizable"),
+    "Novelty vs Prior Work":        ("rigor", "is_novel"),
+    "Research Questions Answered":  ("rigor", "is_rqs_answered"),
 }
 
 _ICON = {"PASS": "✅", "WARN": "⚠️", "FAIL": "❌", "N/A": "➖"}
@@ -270,6 +278,10 @@ def _render_report(result: EvaluationResult, check_results: List[CheckResult]) -
     if defense_block:
         out.append("\n**Defense readiness**\n")
         out += defense_block
+    rigor_block = dim_block("rigor")
+    if rigor_block:
+        out.append("\n**Research rigor**\n")
+        out += rigor_block
     out.append("")
 
     # Handbook compliance: every subsection, flagged requirements detailed

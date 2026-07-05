@@ -43,11 +43,22 @@ _CATEGORY = {
     "Coherence (Golden Thread)":  "Coherence",
     "Claims Supported by Evidence": "Evidence",
     "Limitations & Validity":     "Limitations",
+    "Statistical Soundness":      "Statistical soundness",
+    "Sample Adequacy":            "Sample adequacy",
+    "Internal Validity":          "Internal validity",
+    "Construct Validity":         "Construct validity",
+    "Generalizability":           "Generalizability",
+    "Novelty vs Prior Work":      "Novelty",
+    "Research Questions Answered": "RQ answers",
 }
-# Whole-document defense-readiness dimensions (judged once, not per chapter).
+# Whole-document dimensions (judged once, not per chapter): the
+# defense-readiness and research-rigor reviews.
 _WHOLE_DOC = {"Research Gap", "Contribution Fills Gap", "Contribution Significance",
               "Coherence (Golden Thread)", "Claims Supported by Evidence",
-              "Limitations & Validity"}
+              "Limitations & Validity",
+              "Statistical Soundness", "Sample Adequacy", "Internal Validity",
+              "Construct Validity", "Generalizability", "Novelty vs Prior Work",
+              "Research Questions Answered"}
 
 # Stable column ordering for sorting rows within a tab.
 _ORDER = ["Compliance", "Grammar", "Citations", "Clarity", "Structure",
@@ -55,7 +66,9 @@ _ORDER = ["Compliance", "Grammar", "Citations", "Clarity", "Structure",
           "Scientific contribution", "Methodology", "Literature command",
           "Intellectual rigor", "Scholarly writing", "Technical depth",
           "Research gap", "Contribution vs RQ", "Significance",
-          "Coherence", "Evidence", "Limitations"]
+          "Coherence", "Evidence", "Limitations",
+          "Statistical soundness", "Sample adequacy", "Internal validity",
+          "Construct validity", "Generalizability", "Novelty", "RQ answers"]
 
 # "bucket" tags each check as one of the three scored buckets (matches
 # scoring.bucket_of): compliance vs quality vs deep (committee + defense).

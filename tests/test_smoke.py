@@ -251,6 +251,38 @@ def test_review_workbook_classify():
         == ("Research gap", "Whole document", "Research Gap")
     assert classify("Quality", "Defense Readiness: Coherence (Golden Thread)") \
         == ("Coherence", "Whole document", "Coherence (Golden Thread)")
+    # Whole-document research-rigor checks likewise.
+    assert classify("Quality", "Research Rigor: Statistical Soundness") \
+        == ("Statistical soundness", "Whole document", "Statistical Soundness")
+    assert classify("Quality", "Research Rigor: Generalizability") \
+        == ("Generalizability", "Whole document", "Generalizability")
+
+
+def test_rigor_dimensions_score_into_deep_bucket():
+    # Every research-rigor dimension must land in the deep bucket (not quality),
+    # and an N/A rigor dimension must stay out of the grade entirely.
+    from disscheck.checkers.scoring import bucket_of
+    from disscheck.reporting.review_workbook import bucket_for, classify
+
+    for label in ("Statistical Soundness", "Sample Adequacy", "Internal Validity",
+                  "Construct Validity", "Generalizability", "Novelty vs Prior Work",
+                  "Research Questions Answered"):
+        rule = f"Research Rigor: {label}"
+        r = CheckResult(rule, Status.FAIL, "x", "Quality", {"grade": 40})
+        assert bucket_of(r) == "deep", label
+        category, location, _ = classify("Quality", rule)
+        assert bucket_for(category) == "deep", label
+        assert location == "Whole document", label
+
+    results = [
+        CheckResult("Research Rigor: Statistical Soundness", Status.FAIL,
+                    "Chi-square misapplied.", "Quality", {"grade": 40}),
+        CheckResult("Research Rigor: Sample Adequacy", Status.NA,
+                    "Purely theoretical work.", "Quality", {}),
+    ]
+    res = Scorer(results, config=Config()).compute()
+    assert res.buckets["deep"]["grade"] == 40.0
+    assert res.buckets["deep"]["n_checks"] == 1          # N/A dimension excluded
 
 
 def test_review_workbook_build(tmp_path):
