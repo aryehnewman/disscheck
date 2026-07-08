@@ -142,6 +142,28 @@ def test_bucket_scoring():
     assert Scorer(low, config=Config()).compute().verdict.status == "FAIL"
 
 
+def test_chapter_boundaries_prefer_real_headings_over_toc():
+    # A TOC without dot leaders evades the TOC-page check; its "Chapter N -
+    # Title" lines cluster ~100 chars apart, while real chapter headings are
+    # followed by pages of prose. The chooser must pick the real headings and
+    # never let a TOC line poison the boundaries (dev-set regression).
+    from disscheck.checkers.base import PDFContentLoader
+    matches = [
+        # TOC cluster (tiny gaps)
+        (4, 4137), (5, 4237), (6, 4334),
+        # real chapter headings (chapter-sized gaps)
+        (1, 4491), (2, 20145), (3, 57456),
+        (4, 61000), (5, 90000), (6, 110000),
+    ]
+    chosen = PDFContentLoader._choose_boundaries(matches, 130000)
+    assert chosen == {1: 4491, 2: 20145, 3: 57456,
+                      4: 61000, 5: 90000, 6: 110000}
+    # A chapter that only appears in the TOC still resolves (best candidate).
+    only_toc = [(1, 100), (2, 200), (1, 5000)]
+    chosen = PDFContentLoader._choose_boundaries(only_toc, 40000)
+    assert chosen[1] == 5000 and chosen[2] == 200
+
+
 def test_na_excluded_from_scoring():
     # A wholly-inapplicable requirement (Status.NA, no grade) must not affect the
     # grade, the check count, the pass rate, or generate a priority action.

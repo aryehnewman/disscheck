@@ -465,21 +465,51 @@ class PDFContentLoader:
                 return True
             return len(re.findall(r"\.{4,}\s*\d+", text)) >= 5
 
-        boundaries: Dict[int, int] = {}
+        matches: List[tuple] = []
         for page_idx, page_text in enumerate(self._pages):
             if looks_like_toc(page_text):
                 continue
             for m in _CHAPTER_HEADING.finditer(page_text):
-                boundaries.setdefault(int(m.group(1)), offsets[page_idx] + m.start())
+                matches.append((int(m.group(1)), offsets[page_idx] + m.start()))
+        boundaries = self._choose_boundaries(matches, len(self._full_text))
 
         # 3) Last resort: the original loose scan.
         if not boundaries:
+            matches = []
             for page_idx, page_text in enumerate(self._pages):
                 for m in _CHAPTER_PATTERN_LOOSE.finditer(page_text):
-                    boundaries.setdefault(int(m.group(1)), offsets[page_idx] + m.start())
+                    matches.append((int(m.group(1)), offsets[page_idx] + m.start()))
+            boundaries = self._choose_boundaries(matches, len(self._full_text))
 
         self._chapter_boundaries = boundaries
         return self._chapter_boundaries
+
+    @staticmethod
+    def _choose_boundaries(matches: List[tuple], text_len: int) -> Dict[int, int]:
+        """Pick one offset per chapter from all candidate heading matches.
+
+        A real chapter heading is followed by pages of prose before the next
+        "Chapter N" heading appears; table-of-contents entries sit within a few
+        dozen characters of each other (and a TOC without dot leaders evades the
+        TOC-page check entirely). For each chapter, prefer the earliest candidate
+        whose gap to the next candidate (of ANY chapter) is chapter-sized; if no
+        candidate qualifies, fall back to the one with the largest gap. This
+        stops a dash-separated TOC line ("Chapter 4 - Data Analysis ... 50") from
+        beating the real heading and poisoning every boundary around it.
+        """
+        if not matches:
+            return {}
+        ordered = sorted(matches, key=lambda t: t[1])
+        by_num: Dict[int, List[tuple]] = {}
+        for i, (num, off) in enumerate(ordered):
+            next_off = ordered[i + 1][1] if i + 1 < len(ordered) else text_len
+            by_num.setdefault(num, []).append((off, next_off - off))
+        min_gap = 300  # TOC entries cluster far tighter than real chapters
+        chosen: Dict[int, int] = {}
+        for num, cands in by_num.items():
+            real = [off for off, gap in cands if gap >= min_gap]
+            chosen[num] = min(real) if real else max(cands, key=lambda c: c[1])[0]
+        return chosen
 
     def get_chapter_text(self, chapter_num: int) -> str:
         """Text from the start of ``chapter_num`` to the next chapter (or EOF)."""
@@ -487,8 +517,13 @@ class PDFContentLoader:
         if chapter_num not in boundaries:
             return ""
 
+        # Bound by the next boundary in DOCUMENT order (not chapter-number
+        # order): if a stray boundary was detected out of order -- e.g. a TOC
+        # line for a later chapter sitting before this chapter's real heading --
+        # numeric ordering would produce an end before the start and silently
+        # yield an empty chapter.
         start = boundaries[chapter_num]
-        later = [boundaries[c] for c in boundaries if c > chapter_num]
+        later = [off for off in boundaries.values() if off > start]
         end = min(later) if later else len(self._full_text)
         text = self._full_text[start:end]
 
