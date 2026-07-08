@@ -95,9 +95,27 @@ class GeneralQualityChecker:
         )
 
     def _year_note(self) -> str:
+        # Judge recency relative to when the paper was SUBMITTED, not to when
+        # this evaluation happens to run: a 2023 dissertation citing 2021
+        # sources was citing recent work. Priority: explicit config pin ->
+        # detected publication year -> today's year.
+        pub = self.config.current_year or self._publication_year()
+        if pub:
+            return (f"This dissertation was submitted in {pub}. Judge recency "
+                    f"relative to {pub}, NOT today's date: sources from about "
+                    f"{pub - 5}-{pub} were recent when this was written, and "
+                    f"citations up to {pub} are NOT future-dated.")
         y = self.config.year()
         return (f"The current year is {y}. Citations from {y - 1}-{y} are recent "
                 f"publications, NOT future-dated.")
+
+    def _publication_year(self):
+        if not hasattr(self, "_pub_year"):
+            try:
+                self._pub_year = self.pdf_loader.get_publication_year()
+            except Exception:  # noqa: BLE001 - detection is best-effort
+                self._pub_year = None
+        return self._pub_year
 
     # ------------------------------------------------------------------
     # quality pass

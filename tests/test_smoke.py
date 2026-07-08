@@ -142,6 +142,23 @@ def test_bucket_scoring():
     assert Scorer(low, config=Config()).compute().verdict.status == "FAIL"
 
 
+def test_publication_year_detected_from_title_page(tmp_path):
+    # Recency must be judged relative to the paper's submission year, not the
+    # evaluation date: a 2023 dissertation citing 2021 sources cited recent work.
+    fitz = pytest.importorskip("fitz")
+    pdf = tmp_path / "old_paper.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "DEFENSIVE AI: EXPERIMENTAL STUDY")
+    page.insert_text((72, 140), "A Dissertation Presented in Partial Fulfillment")
+    page.insert_text((72, 180), "April 2023")
+    doc.save(str(pdf))
+    doc.close()
+
+    from disscheck.checkers.base import PDFContentLoader
+    assert PDFContentLoader(str(pdf)).get_publication_year() == 2023
+
+
 def test_chapter_boundaries_prefer_real_headings_over_toc():
     # A TOC without dot leaders evades the TOC-page check; its "Chapter N -
     # Title" lines cluster ~100 chars apart, while real chapter headings are

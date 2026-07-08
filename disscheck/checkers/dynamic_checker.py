@@ -216,6 +216,19 @@ class DynamicChapterChecker:
             content_label = "SECTION CONTENT"
 
         system_prompt = self._build_system_prompt()
+
+        # Anchor recency requirements ("recent research", "current literature")
+        # to the paper's own submission year -- a 2023 dissertation citing 2021
+        # sources was citing recent work, however long ago it was evaluated.
+        pub = self.config.current_year or self._publication_year()
+        year_note = ""
+        if pub:
+            year_note = (f"- This dissertation was submitted in {pub}. Judge any "
+                         f"recency requirement ('recent research', 'current "
+                         f"literature', 'last 5 years') relative to {pub}, NOT "
+                         f"today's date: sources from about {pub - 5}-{pub} were "
+                         f"recent when this was written.")
+
         user_prompt = f"""Evaluate this dissertation against the following requirements.
 For each check, respond with PASS, WARN, or FAIL, a numeric grade (0-100), and a brief reason.
 
@@ -232,6 +245,7 @@ IMPORTANT:
 - This is extracted text from a compiled PDF document.
 - PDF extraction may include running headers, page numbers, or repeated titles.
   These are NOT errors -- ignore them when evaluating.
+{year_note}
 - For length checks, use the pre-calculated page estimate above, and treat it as
   APPROXIMATE. Page counts recovered from a PDF are rough, so apply a generous
   tolerance of about one page: do NOT fail or warn on a length requirement when the
@@ -288,6 +302,14 @@ RESPOND WITH ONLY THIS JSON:
         if isinstance(parsed, dict):
             return [parsed]
         return parsed
+
+    def _publication_year(self):
+        if not hasattr(self, "_pub_year"):
+            try:
+                self._pub_year = self.pdf_loader.get_publication_year()
+            except Exception:  # noqa: BLE001 - detection is best-effort
+                self._pub_year = None
+        return self._pub_year
 
     def _length_text(self, section_content: str) -> str:
         """A matched section's text truncated at the next real heading.

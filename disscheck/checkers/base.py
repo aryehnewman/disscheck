@@ -293,6 +293,37 @@ class PDFContentLoader:
             self._page_offsets.append(acc)
             acc += len(p) + 2
 
+    def get_publication_year(self) -> Optional[int]:
+        """The year the document was submitted/published, from the front matter.
+
+        Dissertations date their title page ("April 2023"); recency judgments
+        ("recent research", "last 5 years") must be made relative to that year,
+        not to whenever the evaluation happens to run. Scans the first few pages
+        for a month+year (preferred) or a plausible standalone year.
+        """
+        self._load_pdf()
+        from datetime import datetime
+        cap = datetime.now().year + 1
+        month_year = re.compile(
+            r'(?i)\b(?:January|February|March|April|May|June|July|August|'
+            r'September|October|November|December)\s*,?\s+((?:19|20)\d{2})\b')
+        bare_year = re.compile(r'\b((?:19|20)\d{2})\b')
+        head_pages = self._pages[:4]
+        for page in head_pages:
+            for m in month_year.finditer(page):
+                y = int(m.group(1))
+                if 1980 <= y <= cap:
+                    return y
+        # Fallback: the most common plausible year in the front matter (title
+        # pages repeat the year; citation years are scattered).
+        from collections import Counter
+        counts = Counter(int(y) for page in head_pages
+                         for y in bare_year.findall(page)
+                         if 1980 <= int(y) <= cap)
+        if counts:
+            return counts.most_common(1)[0][0]
+        return None
+
     def get_outline(self) -> List:
         """The PDF outline as a list of ``(level, title)`` (empty if none)."""
         self._load_pdf()
