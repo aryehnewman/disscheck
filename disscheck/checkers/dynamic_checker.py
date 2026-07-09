@@ -390,7 +390,49 @@ RESPOND WITH ONLY THIS JSON:
             if off is not None and off > start:
                 later.append(off)
         end = min(later) if later else len(self.chapter_content)
+
+        # A paper may title a rubric section differently ("Literature Review"
+        # for the rubric's "Review of the Literature"), in which case the exact
+        # match above never fires and this span absorbs that whole section
+        # (the audit's original 22-page Conceptual Framework bug). Trim at the
+        # earliest layout-detected heading that fuzzy-matches a DIFFERENT
+        # rubric section of this chapter.
+        for title in self.pdf_loader.get_text_heading_titles():
+            title = (title or "").strip()
+            if not title or not self._is_variant_of_other_section(title, section_spec):
+                continue
+            m = re.search(r'(?m)^[ \t]*' + re.escape(title) + r'[ \t]*$',
+                          self.chapter_content[start + 1:end])
+            if m:
+                end = start + 1 + m.start()
         return self.chapter_content[start:end]
+
+    _HEADING_STOPWORDS = {"of", "the", "a", "an", "and", "to", "for", "in", "on"}
+
+    def _is_variant_of_other_section(self, title: str, current_spec) -> bool:
+        """Does ``title`` look like another rubric section under a variant name?
+
+        Token-set comparison with stopwords removed: "Literature Review" is a
+        variant of "Review of the Literature"; "Synthesis of Literature" of
+        "Synthesis of Literature Findings". A paper's own subsection headings
+        ("Workstation Specifications") share no tokens with rubric names and
+        are left alone, so a section is never trimmed at its own subsections.
+        """
+        def toks(s: str) -> set:
+            return {w for w in re.findall(r"[a-z]+", s.lower())
+                    if w not in self._HEADING_STOPWORDS}
+        t = toks(title)
+        if not t:
+            return False
+        for other in self.chapter_spec.sections:
+            if other is current_spec:
+                continue
+            o = toks(re.sub(r"\s*\(.*?\)\s*$", "", other.name))
+            if not o:
+                continue
+            if t <= o or o <= t or len(t & o) / len(t | o) >= 0.75:
+                return True
+        return False
 
     def _length_text(self, section_content: str) -> str:
         """A matched section's text truncated at the next real heading.
