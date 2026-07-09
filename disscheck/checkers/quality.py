@@ -86,6 +86,34 @@ class GeneralQualityChecker:
     def _extract_chapter(self, chapter_num: int) -> str:
         return self.pdf_loader.get_chapter_text(chapter_num)
 
+    _TRUNCATION_MARKER = (
+        "\n\n[... MIDDLE OF THIS CHAPTER OMITTED FOR LENGTH by the evaluation tool "
+        "-- this cut is NOT an error by the author. The text resumes near the END "
+        "of the chapter below. Do NOT report cut-off or incomplete sentences at "
+        "this boundary, and judge only the text you can actually see ...]\n\n")
+
+    def _bounded_excerpt(self, text: str, cap: int = 15000) -> str:
+        """Head+tail sample of a long chapter with an explicit omission marker.
+
+        A bare ``text[:cap]`` slice caused two audit-confirmed error classes:
+        the model blamed the AUTHOR for the mid-sentence cut the tool made, and
+        it never saw late-chapter content (results tables, the summary), then
+        reported it missing. Keeping the head AND the tail with a loud marker
+        fixes both; cuts land on line boundaries so nothing dangles.
+        """
+        if len(text) <= cap:
+            return text
+        head_len = int(cap * 0.65)
+        head = text[:head_len]
+        tail = text[-(cap - head_len):]
+        nl = head.rfind("\n")
+        if nl > head_len * 0.5:
+            head = head[:nl]
+        nl = tail.find("\n")
+        if 0 <= nl < len(tail) * 0.5:
+            tail = tail[nl + 1:]
+        return head + self._TRUNCATION_MARKER + tail
+
     def _pdf_artifact_note(self) -> str:
         return (
             "This is extracted text from a compiled PDF document. PDF extraction may "
@@ -153,7 +181,7 @@ CONTEXT:
 
 ## CONTENT:
 ---
-{content[:15000]}
+{self._bounded_excerpt(content)}
 ---
 
 ## EVALUATE THE FOLLOWING QUALITY ASPECTS:
@@ -281,7 +309,7 @@ CONTEXT:
 
 ## CANDIDATE'S SUBMISSION:
 ---
-{section_content[:15000]}
+{self._bounded_excerpt(section_content)}
 ---
 
 ## COMMITTEE CHAIR EVALUATION

@@ -22,6 +22,26 @@ from .handbook_parser import ChapterSpec, SectionSpec, HandbookRequirements
 from ..config import Config
 
 
+# Reasons that say an (optional) section simply does not exist. Used to convert
+# a FAIL on an absent optional section into N/A: the audit found the model
+# hard-failing omitted pilot studies on every paper ("FAIL 0 -- the chapter does
+# not contain a pilot study") despite the prompt permitting N/A, and an absent
+# optional section is a legitimate omission, not a zero.
+_OPTIONAL_ABSENT_RE = re.compile(
+    r"(?i)"
+    r"(?:\b(?:does|do|did) not\b|\bdoesn't\b|\bdidn't\b|\bno\b|\bnot\b|\bnever\b|\bwithout\b)"
+    r"[^.]{0,80}?\b(?:conducted?|includ\w*|contain\w*|present\w*|mention\w*|exist\w*|perform\w*|undertak\w*|report\w*|provid\w*|discuss\w*)\b"
+    r"|\b(?:absent|omitted|not included)\b[^.]{0,60}?\b(?:section|study|pilot|chapter|passage|component)\b"
+    r"|\b(?:section|study|pilot|chapter|passage|component)\b[^.]{0,60}?\b(?:absent|omitted|not included|does not exist|was not conducted)\b")
+
+
+def optional_section_absent(section_name: str, reason: str) -> bool:
+    """True when a FAIL reason says an "(optional)" section simply isn't there."""
+    if "optional" not in (section_name or "").lower():
+        return False
+    return bool(_OPTIONAL_ABSENT_RE.search(reason or ""))
+
+
 class DynamicChapterChecker:
     """Evaluate a chapter against dynamically-loaded requirements."""
 
@@ -157,7 +177,8 @@ class DynamicChapterChecker:
 
     def _llm_evaluate_section(self, section_spec: SectionSpec, section_content: str,
                               words: int, pages: float, citations: int,
-                              fallback: bool = False) -> List[Dict]:
+                              fallback: bool = False,
+                              length_unreliable: bool = False) -> List[Dict]:
         if not self.llm.available or not section_spec.requirements:
             return []
 
@@ -174,27 +195,40 @@ class DynamicChapterChecker:
 
         max_chars = self.config.max_section_chars
         if len(section_content) > max_chars:
-            if fallback:
-                # Whole-chapter fallback: keep the head AND the tail so that
-                # end-of-chapter requirements (a summary, a transition to the
-                # next chapter) stay visible instead of being silently cut off.
-                head = section_content[: int(max_chars * 0.7)]
-                tail = section_content[-int(max_chars * 0.3):]
-                section_content = (head +
-                                   "\n\n[... middle of chapter omitted for length ...]\n\n" +
-                                   tail)
-            else:
-                section_content = section_content[:max_chars] + "\n\n[... content truncated for analysis ...]"
+            # Keep the head AND the tail so end-of-section/chapter content (a
+            # summary, a transition, results tables) stays visible, and mark the
+            # cut loudly: the audit showed a silent slice makes the model blame
+            # the AUTHOR for a "cut-off sentence" the tool created.
+            head = section_content[: int(max_chars * 0.7)]
+            tail = section_content[-int(max_chars * 0.3):]
+            section_content = (
+                head
+                + "\n\n[... MIDDLE OMITTED FOR LENGTH by the evaluation tool -- this "
+                  "cut is NOT an error by the author; the text resumes near the end "
+                  "below. Do NOT report cut-off or incomplete sentences at this "
+                  "boundary ...]\n\n"
+                + tail)
 
         checks_list = "\n".join(
             f"- {r.name}: {r.requirement}" for r in requirements
         )
-        stats_str = (
-            f"\nSECTION STATISTICS (pre-calculated, use these for length checks):\n"
-            f"- Word count: {words} words\n"
-            f"- Estimated pages: {pages:.1f} pages\n"
-            f"- Citations: {citations}\n"
-        )
+        if length_unreliable:
+            stats_str = (
+                f"\nSECTION STATISTICS:\n"
+                f"- Citations: {citations}\n"
+                f"- LENGTH COULD NOT BE MEASURED RELIABLY for this section (its "
+                f"content appears to be spread under differently-named headings). "
+                f"For any LENGTH requirement, respond \"N/A\" with the reason "
+                f"'section length could not be measured reliably' -- do NOT guess "
+                f"a length and do NOT fail or warn a length requirement here.\n"
+            )
+        else:
+            stats_str = (
+                f"\nSECTION STATISTICS (pre-calculated, use these for length checks):\n"
+                f"- Word count: {words} words\n"
+                f"- Estimated pages: {pages:.1f} pages\n"
+                f"- Citations: {citations}\n"
+            )
         if fallback:
             header = (
                 f'The chapter has no heading that exactly matches '
@@ -279,6 +313,12 @@ that is legitimately not included. Do NOT use "N/A" to excuse a requirement that
 partly applies: if any part of it applies, grade that part strictly as
 PASS/WARN/FAIL. When in doubt, do NOT use N/A.
 
+HARD RULE for sections marked "(optional)": if the document simply does not
+include that section (e.g. no pilot study was conducted), respond "N/A" for
+EVERY requirement of that section -- NEVER FAIL a requirement solely because
+an optional section was omitted. Grade an optional section's requirements
+only when its content actually exists in the document.
+
 RESPOND WITH ONLY THIS JSON:
 [
   {{"check": "Requirement Name", "status": "PASS", "grade": 85, "reason": "Explanation", "action": "", "evidence": "Heading: 'short verbatim quote'"}},
@@ -314,6 +354,43 @@ RESPOND WITH ONLY THIS JSON:
             except Exception:  # noqa: BLE001 - detection is best-effort
                 self._pub_year = None
         return self._pub_year
+
+    def _section_heading_offset(self, name: str, start: int = 0) -> Optional[int]:
+        """Offset of ``name`` as a heading line in the chapter text (or None)."""
+        pat = re.compile(
+            rf'(?:^|\n)[ \t]*(?:\d+(?:\.\d+)*[ \t.]+)?{re.escape(name)}\b[^\n.]{{0,55}}\n',
+            re.IGNORECASE)
+        m = pat.search(self.chapter_content, start)
+        return m.start() if m else None
+
+    def _section_span_text(self, section_spec) -> Optional[str]:
+        """The section's text measured to the NEXT rubric section's heading.
+
+        The audit showed length checks mis-measured badly in both directions
+        when bounded by layout-detected headings (a 40-page analysis measured
+        as 0.9 pages; a mini-summary measured instead of the chapter summary).
+        The rubric's own section list is the graded unit, so the span from this
+        section's heading to the first later rubric heading is the right
+        yardstick. Returns None when this section's heading can't be located.
+        """
+        start = self._section_heading_offset(section_spec.name)
+        if start is None:
+            # Tolerate "(optional)"-suffixed rubric names vs. plain headings.
+            plain = re.sub(r"\s*\(.*?\)\s*$", "", section_spec.name).strip()
+            if plain and plain != section_spec.name:
+                start = self._section_heading_offset(plain)
+        if start is None:
+            return None
+        later = []
+        for other in self.chapter_spec.sections:
+            if other is section_spec:
+                continue
+            name = re.sub(r"\s*\(.*?\)\s*$", "", other.name).strip()
+            off = self._section_heading_offset(name or other.name, start + 1)
+            if off is not None and off > start:
+                later.append(off)
+        end = min(later) if later else len(self.chapter_content)
+        return self.chapter_content[start:end]
 
     def _length_text(self, section_content: str) -> str:
         """A matched section's text truncated at the next real heading.
@@ -386,21 +463,32 @@ RESPOND WITH ONLY THIS JSON:
             pages = estimate_pages(section_content, self.config.words_per_page)
             cites = count_citations(section_content)
 
-            # For a matched section, measure length only up to the next real
-            # heading. A section whose heading wording differs from the rubric's
-            # can otherwise absorb every following section and be scored as far
-            # too long (or hide that it is too short). The text handed to the LLM
-            # is unchanged -- only the length statistic is tightened.
+            # For a matched section, measure length over the span from this
+            # rubric section's heading to the next rubric section's heading --
+            # the unit a human would measure. Fall back to the layout-heading
+            # cut only when the rubric heading can't be located. The text handed
+            # to the LLM is unchanged -- only the length statistic changes.
+            length_unreliable = False
             if not fallback:
-                length_text = self._length_text(section_content)
+                span = self._section_span_text(section_spec)
+                length_text = span if span is not None else self._length_text(section_content)
                 words = count_words(length_text)
                 pages = estimate_pages(length_text, self.config.words_per_page)
+                # A tiny measured span under a heading whose real content is much
+                # larger means the section's material lives under other headings
+                # (e.g. per-question analysis sections). No textual method can
+                # measure that; grading length on the stub produced audit-confirmed
+                # false FAILs, so mark the measurement unreliable instead.
+                content_words = count_words(section_content)
+                if words < 120 and content_words > 4 * words:
+                    length_unreliable = True
 
             print(f"  {words} words (~{pages:.1f} pages)")
             print(f"  {cites} citations")
             print(f"  Evaluating {len(section_spec.requirements)} requirements...")
 
-            llm_results = self._llm_evaluate_section(section_spec, section_content, words, pages, cites, fallback)
+            llm_results = self._llm_evaluate_section(section_spec, section_content, words, pages,
+                                                     cites, fallback, length_unreliable)
             if llm_results:
                 print()
                 for r in llm_results:
@@ -418,6 +506,15 @@ RESPOND WITH ONLY THIS JSON:
                         status, icon = Status.NA, "➖"
                     else:
                         status, icon = Status.FAIL, "❌"
+
+                    # Deterministic guard: an absent OPTIONAL section is a
+                    # legitimate omission -- N/A, never FAIL. (Only in fallback
+                    # mode, i.e. the section's heading was never found, so a
+                    # present-but-deficient optional section is unaffected.)
+                    if (fallback and status == Status.FAIL
+                            and optional_section_absent(section_spec.name, reason)):
+                        status, icon = Status.NA, "➖"
+                        action = ""
 
                     # An N/A requirement is not graded (it is excluded from the
                     # bucket average), regardless of any number the model returned.

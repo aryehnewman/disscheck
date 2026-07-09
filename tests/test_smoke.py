@@ -159,6 +159,41 @@ def test_publication_year_detected_from_title_page(tmp_path):
     assert PDFContentLoader(str(pdf)).get_publication_year() == 2023
 
 
+def test_bounded_excerpt_marks_cut_and_keeps_tail():
+    # Long chapters must be sampled head+tail with a loud marker: a silent
+    # slice made the model blame the author for the tool's own cut and report
+    # late-chapter content (tables, summaries) as missing.
+    from disscheck.checkers.quality import GeneralQualityChecker
+    fn = GeneralQualityChecker._bounded_excerpt
+    short = "line\n" * 10
+    assert fn(GeneralQualityChecker, short, cap=15000) == short   # untouched when small
+    text = "\n".join(f"paragraph {i} " + "x" * 80 for i in range(400))
+    out = fn(GeneralQualityChecker, text, cap=15000)
+    assert "OMITTED FOR LENGTH" in out                  # loud marker present
+    assert "NOT an error by the author" in out
+    assert out.strip().endswith(text.strip()[-40:])     # real ending kept
+    assert len(out) < len(text)
+
+
+def test_optional_absent_reasons_convert_to_na():
+    # An absent "(optional)" section must read as N/A, never FAIL 0.
+    from disscheck.checkers.dynamic_checker import optional_section_absent
+    yes = [
+        "The chapter does not contain a pilot study.",
+        "No pilot study was conducted for this research.",
+        "The document does not include a pilot study section or any discussion of one.",
+        "A pilot study was not conducted.",
+    ]
+    for reason in yes:
+        assert optional_section_absent("Pilot Study (optional)", reason), reason
+    # Not optional -> never overridden, even with an absence reason.
+    assert not optional_section_absent("Procedures", yes[0])
+    # Present-but-deficient optional content -> not an absence.
+    assert not optional_section_absent(
+        "Pilot Study (optional)",
+        "The pilot study lacks a clear relationship to the main study's aims.")
+
+
 def test_chapter_boundaries_prefer_real_headings_over_toc():
     # A TOC without dot leaders evades the TOC-page check; its "Chapter N -
     # Title" lines cluster ~100 chars apart, while real chapter headings are
