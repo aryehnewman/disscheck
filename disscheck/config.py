@@ -109,6 +109,12 @@ class Config:
     # (mid-tier-calibrated) committee/defense passes. Scores into the deep bucket.
     enable_rigor_review: bool = True
 
+    # Per-dimension weights inside each bucket's average (None -> the tiers in
+    # scoring.DEFAULT_DIMENSION_WEIGHTS: core-soundness deep questions x3,
+    # important ones x2, everything else x1). Override with a full label->weight
+    # dict to run a different weighting scheme.
+    dimension_weights: Optional[Dict[str, float]] = None
+
     # --- max characters of section text sent to the LLM per call ---
     max_section_chars: int = 30000
 

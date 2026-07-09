@@ -45,6 +45,46 @@ def bucket_of(result: CheckResult) -> str:
     return "quality" if label in _QUALITY_LABELS else "deep"
 
 
+# Per-dimension weights inside a bucket's average. Not every deep question is
+# equally diagnostic of a sound dissertation: whether the statistics are
+# appropriate, whether the results can be attributed to what the author claims,
+# and whether the research questions were actually answered say far more than
+# how polished the scholarly voice is (writing already has its own bucket).
+# Tiers: 3.0 = core soundness · 2.0 = important · 1.0 = standard (default).
+# Compliance checks and quality dimensions stay at 1.0 (equal) by default.
+DEFAULT_DIMENSION_WEIGHTS = {
+    # -- core soundness (x3) --
+    "Statistical Soundness":        3.0,
+    "Internal Validity":            3.0,
+    "Research Questions Answered":  3.0,
+    "Claims Supported by Evidence": 3.0,
+    "Methodological Soundness":     3.0,
+    # -- important (x2) --
+    "Sample Adequacy":              2.0,
+    "Construct Validity":           2.0,
+    "Generalizability":             2.0,
+    "Contribution Fills Gap":       2.0,
+    "Intellectual Rigor":           2.0,
+    "Coherence (Golden Thread)":    2.0,
+    # -- quality bucket: substance over mechanics (x2) --
+    # Uncited claims and internal contradictions are scholarship errors;
+    # grammar/style/paragraphing are mechanics and stay at x1.
+    "Missing Citations":            2.0,
+    "Contradictions":               2.0,
+    # everything else (novelty, research gap, significance, limitations,
+    # command of literature, technical sophistication, originality,
+    # scholarly writing, remaining quality dimensions, all compliance
+    # checks): 1.0
+}
+
+
+def dimension_weight(result: CheckResult, weights: Optional[Dict[str, float]] = None) -> float:
+    """The weight of one check inside its bucket's weighted average."""
+    table = DEFAULT_DIMENSION_WEIGHTS if weights is None else weights
+    label = result.rule.rsplit(":", 1)[-1].strip()
+    return table.get(label, 1.0)
+
+
 # ---------------------------------------------------------------------------
 # Data model
 # ---------------------------------------------------------------------------
@@ -189,23 +229,31 @@ class Scorer:
         )
 
     def _build_buckets(self) -> Dict[str, Dict]:
-        """Mean grade + pass/fail for each of compliance / quality / deep."""
+        """Weighted mean grade + pass/fail for each bucket.
+
+        Dimensions are weighted within their bucket (see
+        DEFAULT_DIMENSION_WEIGHTS): the deep questions most diagnostic of a
+        sound dissertation count for more than peripheral ones, so a paper
+        cannot offset a failed statistical core with polished prose.
+        """
         threshold = self.config.pass_threshold
-        grouped: Dict[str, List[float]] = {b: [] for b in BUCKETS}
+        weights_table = getattr(self.config, "dimension_weights", None)
+        grouped: Dict[str, List[tuple]] = {b: [] for b in BUCKETS}
         for r in self.check_results:
             grade = r.details.get("grade") if r.details else None
             if grade is None:            # e.g. an "LLM evaluation failed" WARN
                 continue
-            grouped[bucket_of(r)].append(grade)
+            grouped[bucket_of(r)].append((grade, dimension_weight(r, weights_table)))
 
         buckets: Dict[str, Dict] = {}
         for b in BUCKETS:
-            grades = grouped[b]
-            if grades:
-                g = round(sum(grades) / len(grades), 1)
+            pairs = grouped[b]
+            total_w = sum(w for _, w in pairs)
+            if pairs and total_w > 0:
+                g = round(sum(g * w for g, w in pairs) / total_w, 1)
                 buckets[b] = {"grade": g,
                               "status": "PASS" if g >= threshold else "FAIL",
-                              "n_checks": len(grades)}
+                              "n_checks": len(pairs)}
             else:
                 buckets[b] = {"grade": None, "status": "N/A", "n_checks": 0}
         return buckets

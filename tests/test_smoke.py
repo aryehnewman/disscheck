@@ -142,6 +142,26 @@ def test_bucket_scoring():
     assert Scorer(low, config=Config()).compute().verdict.status == "FAIL"
 
 
+def test_deep_dimensions_are_weighted():
+    # Core-soundness questions must count for more than peripheral ones: a
+    # paper can't offset a failed statistical core with polished prose.
+    from disscheck.checkers.scoring import Scorer, DEFAULT_DIMENSION_WEIGHTS
+    assert DEFAULT_DIMENSION_WEIGHTS["Statistical Soundness"] == 3.0
+    results = [
+        CheckResult("Research Rigor: Statistical Soundness", Status.FAIL,
+                    "", "Quality", {"grade": 40}),   # weight 3
+        CheckResult("Defense Readiness: Research Gap", Status.PASS,
+                    "", "Quality", {"grade": 90}),   # weight 1
+    ]
+    b = Scorer(results, config=Config()).compute().buckets
+    # weighted: (40*3 + 90*1) / 4 = 52.5 -- not the unweighted 65
+    assert b["deep"]["grade"] == 52.5 and b["deep"]["status"] == "FAIL"
+    # explicit override table restores unweighted behavior
+    cfg = Config(dimension_weights={})
+    b = Scorer(results, config=cfg).compute().buckets
+    assert b["deep"]["grade"] == 65.0
+
+
 def test_publication_year_detected_from_title_page(tmp_path):
     # Recency must be judged relative to the paper's submission year, not the
     # evaluation date: a 2023 dissertation citing 2021 sources cited recent work.
