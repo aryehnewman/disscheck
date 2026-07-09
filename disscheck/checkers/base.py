@@ -192,6 +192,34 @@ def parse_json_response(text: str):
     return None
 
 
+# Stopwords a paper's heading may drop relative to the rubric's section name
+# ("Limitations of Study" for the rubric's "Limitations of the Study"). An
+# exact-only match sent such sections down the whole-chapter fallback, where
+# middle-truncation could hide the very section being judged and produce a
+# false "does not contain" FAIL.
+_SECTION_STOPWORDS = {"of", "the", "a", "an", "and", "to", "for", "in", "on"}
+
+
+def section_heading_pattern(section_name: str) -> re.Pattern:
+    """Heading-line regex for a rubric section name, tolerant of the paper
+    omitting stopwords. Non-stopword tokens must all appear, in order."""
+    tokens = section_name.split()
+    parts = []
+    for i, tok in enumerate(tokens):
+        esc = re.escape(tok)
+        if i == 0:
+            parts.append(esc)
+        elif tok.lower() in _SECTION_STOPWORDS:
+            parts.append(rf"(?:[ \t]+{esc})?")
+        else:
+            parts.append(rf"[ \t]+{esc}")
+    body = "".join(parts)
+    return re.compile(
+        rf'(?:^|\n)[ \t]*(?:\d+(?:\.\d+)*[ \t.]+)?{body}\b[^\n.]{{0,55}}\n',
+        re.IGNORECASE,
+    )
+
+
 # ---------------------------------------------------------------------------
 # PDF content loading
 # ---------------------------------------------------------------------------
@@ -576,11 +604,7 @@ class PDFContentLoader:
         # "Research Questions". Forbidding a period in that remainder keeps the
         # pattern from latching onto a prose sentence that merely begins with
         # the section name.
-        section_pattern = re.compile(
-            rf'(?:^|\n)[ \t]*(?:\d+(?:\.\d+)*[ \t.]+)?'
-            rf'{re.escape(section_name)}\b[^\n.]{{0,55}}\n',
-            re.IGNORECASE,
-        )
+        section_pattern = section_heading_pattern(section_name)
         match = section_pattern.search(text)
         if not match:
             return ""

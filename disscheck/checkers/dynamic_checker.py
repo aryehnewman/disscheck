@@ -16,6 +16,7 @@ from typing import List, Dict, Optional
 from .base import (
     PDFContentLoader, Status, CheckResult,
     count_words, count_citations, estimate_pages, parse_json_response,
+    section_heading_pattern,
 )
 from .llm_provider import LLMProvider
 from .handbook_parser import ChapterSpec, SectionSpec, HandbookRequirements
@@ -90,13 +91,11 @@ class DynamicChapterChecker:
         # remainder so combined headings (e.g. "Research Questions and
         # Theoretical Foundation") still match the rubric's "Research Questions".
         # Forbidding a period in that remainder avoids latching onto a prose
-        # sentence that merely begins with the heading text.
-        pattern = re.compile(
-            rf'(?:^|\n)[ \t]*(?:\d+(?:\.\d+)*[ \t.]+)?'
-            rf'{re.escape(heading)}\b[^\n.]{{0,55}}\n',
-            re.IGNORECASE,
-        )
-        match = pattern.search(self.chapter_content)
+        # sentence that merely begins with the heading text. The pattern is
+        # stopword-tolerant ("Limitations of Study" anchors "Limitations of the
+        # Study") so variant-named sections don't fall to the whole-chapter
+        # fallback, where truncation can hide the very section being judged.
+        match = section_heading_pattern(heading).search(self.chapter_content)
         if not match:
             return ""
         start_pos = match.end()
@@ -356,11 +355,12 @@ RESPOND WITH ONLY THIS JSON:
         return self._pub_year
 
     def _section_heading_offset(self, name: str, start: int = 0) -> Optional[int]:
-        """Offset of ``name`` as a heading line in the chapter text (or None)."""
-        pat = re.compile(
-            rf'(?:^|\n)[ \t]*(?:\d+(?:\.\d+)*[ \t.]+)?{re.escape(name)}\b[^\n.]{{0,55}}\n',
-            re.IGNORECASE)
-        m = pat.search(self.chapter_content, start)
+        """Offset of ``name`` as a heading line in the chapter text (or None).
+
+        Uses the stopword-tolerant pattern so a paper's "Limitations of Study"
+        still anchors the rubric's "Limitations of the Study".
+        """
+        m = section_heading_pattern(name).search(self.chapter_content, start)
         return m.start() if m else None
 
     def _section_span_text(self, section_spec) -> Optional[str]:
