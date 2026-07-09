@@ -206,6 +206,10 @@ def test_optional_absent_reasons_convert_to_na():
     ]
     for reason in yes:
         assert optional_section_absent("Pilot Study (optional)", reason), reason
+    # Ch4's "Pilot Study" has no "(optional)" suffix but is still conditional.
+    assert optional_section_absent(
+        "Pilot Study", "The chapter does not contain any content reporting the "
+                       "results of a pilot study.")
     # Not optional -> never overridden, even with an absence reason.
     assert not optional_section_absent("Procedures", yes[0])
     # Present-but-deficient optional content -> not an absence.

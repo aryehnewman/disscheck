@@ -37,8 +37,15 @@ _OPTIONAL_ABSENT_RE = re.compile(
 
 
 def optional_section_absent(section_name: str, reason: str) -> bool:
-    """True when a FAIL reason says an "(optional)" section simply isn't there."""
-    if "optional" not in (section_name or "").lower():
+    """True when a FAIL reason says a conditional section simply isn't there.
+
+    Conditional = the rubric marks it "(optional)", or it is a pilot-study
+    section (the rubric's Ch4 "Pilot Study" carries no "(optional)" suffix,
+    but reporting pilot results is only required when a pilot was conducted --
+    grading its absence FAIL 0 punishes a legitimate omission twice).
+    """
+    low = (section_name or "").lower()
+    if "optional" not in low and "pilot" not in low:
         return False
     return bool(_OPTIONAL_ABSENT_RE.search(reason or ""))
 
