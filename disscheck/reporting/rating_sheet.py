@@ -35,7 +35,7 @@ RATER_COLUMNS = [
 
 ITEM_COLUMNS = [
     "item_id", "content_hash", "chapter", "category",
-    "rule", "status", "grade", "message", "action",
+    "rule", "status", "grade", "message", "action", "evidence",
     "model", "requirements_source",
 ]
 
@@ -69,6 +69,7 @@ def build_feedback_items(check_results: List[CheckResult],
             "grade": details.get("grade", ""),
             "message": r.message or "",
             "action": details.get("action", ""),
+            "evidence": details.get("evidence", ""),
             "model": details.get("model", ""),
             "requirements_source": details.get("source", ""),
         })

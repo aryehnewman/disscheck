@@ -267,6 +267,10 @@ For EACH requirement, provide:
 3. "grade" - numeric score 0-100 (use null when status is "N/A")
 4. "reason" - brief explanation
 5. "action" - specific action item if WARN or FAIL, empty string if PASS or N/A
+6. "evidence" - a SHORT verbatim quote (at most 25 words) from the content above
+   that your judgment rests on, prefixed with the section/heading it sits under
+   when identifiable (e.g. "Sampling: 'In total, 66 malicious...'"). When the
+   judgment is about something MISSING, write "absent: " plus where you looked.
 
 USE "N/A" ONLY when a requirement is WHOLLY INAPPLICABLE to this study's design --
 e.g. human-subjects requirements (informed consent, recruitment, participant
@@ -277,8 +281,8 @@ PASS/WARN/FAIL. When in doubt, do NOT use N/A.
 
 RESPOND WITH ONLY THIS JSON:
 [
-  {{"check": "Requirement Name", "status": "PASS", "grade": 85, "reason": "Explanation", "action": ""}},
-  {{"check": "Inapplicable Requirement", "status": "N/A", "grade": null, "reason": "Why it wholly does not apply", "action": ""}}
+  {{"check": "Requirement Name", "status": "PASS", "grade": 85, "reason": "Explanation", "action": "", "evidence": "Heading: 'short verbatim quote'"}},
+  {{"check": "Inapplicable Requirement", "status": "N/A", "grade": null, "reason": "Why it wholly does not apply", "action": "", "evidence": "Methodology: 'quote showing study type'"}}
 ]"""
 
         # Retry several times on an empty/unparseable response so a transient LLM
@@ -431,6 +435,9 @@ RESPOND WITH ONLY THIS JSON:
                         details["grade"] = grade
                     if action:
                         details["action"] = action
+                    evidence = r.get("evidence")
+                    if evidence:
+                        details["evidence"] = evidence
                     if fallback:
                         details["fallback"] = True
 

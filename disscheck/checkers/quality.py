@@ -206,14 +206,16 @@ CONTEXT:
    - FAIL if there are many overly short or excessively long paragraphs
 
 ## RESPOND WITH ONLY THIS JSON FORMAT:
+(each "evidence" is a SHORT verbatim quote, at most 25 words, from the content above
+that the judgment rests on -- or "absent: <where you looked>" when judging a gap)
 {{
-  "grammar": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty"}},
-  "citations": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "missing": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty"}},
-  "clarity": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty"}},
-  "quality": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty"}},
-  "contradictions": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "found": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty"}},
-  "apa7": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty"}},
-  "paragraph_structure": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty"}}
+  "grammar": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "citations": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "missing": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "clarity": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "quality": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "contradictions": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "found": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "apa7": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "paragraph_structure": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty", "evidence": "..."}}
 }}
 
 Grading scale: 80-100 PASS, 60-79 WARN, below 60 FAIL. For WARN/FAIL always include a
@@ -294,13 +296,15 @@ As committee chair, evaluate each criterion by its ACTUAL soundness against genu
 7. **CHAIR'S VERDICT**: Would you sign off for defense? Provide an overall grade (0-100).
 
 ## RESPOND WITH THIS JSON ONLY:
+(each "evidence" is a SHORT verbatim quote, at most 25 words, from the submission
+that the judgment rests on -- or "absent: <where you looked>" when judging a gap)
 {{
-  "scholarly_contribution": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "chair_assessment": "...", "strengths": ["..."], "concerns": ["..."]}},
-  "methodological_rigor": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100, "chair_assessment": "...", "strengths": [], "concerns": []}},
-  "literature_integration": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "chair_assessment": "...", "strengths": [], "concerns": []}},
-  "argumentation": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "chair_assessment": "...", "strengths": [], "concerns": []}},
-  "writing_presentation": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "chair_assessment": "...", "strengths": [], "concerns": []}},
-  "technical_depth": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "chair_assessment": "...", "strengths": [], "concerns": []}},
+  "scholarly_contribution": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "chair_assessment": "...", "strengths": ["..."], "concerns": ["..."], "evidence": "..."}},
+  "methodological_rigor": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100, "chair_assessment": "...", "strengths": [], "concerns": [], "evidence": "..."}},
+  "literature_integration": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "chair_assessment": "...", "strengths": [], "concerns": [], "evidence": "..."}},
+  "argumentation": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "chair_assessment": "...", "strengths": [], "concerns": [], "evidence": "..."}},
+  "writing_presentation": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "chair_assessment": "...", "strengths": [], "concerns": [], "evidence": "..."}},
+  "technical_depth": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "chair_assessment": "...", "strengths": [], "concerns": [], "evidence": "..."}},
   "committee_verdict": {{"status": "PASS or WARN or FAIL", "overall_grade": 0-100, "chair_vote": "PASS, WARN, or FAIL", "chair_statement": "Formal statement explaining your decision", "required_before_defense": ["..."], "commendations": ["..."]}}
 }}
 
@@ -445,12 +449,12 @@ CONTEXT:
   "alignment_map": [
     {{"research_question": "The question", "addressed_by": "The contribution/finding that answers it, or 'NONE'", "status": "answered or partial or unanswered"}}
   ],
-  "research_gap": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty"}},
-  "contribution_fills_gap": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty"}},
-  "contribution_significance": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty"}},
-  "coherence": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty"}},
-  "evidence_support": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty"}},
-  "limitations_validity": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty"}},
+  "research_gap": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "short verbatim quote grounding the judgment"}},
+  "contribution_fills_gap": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "contribution_significance": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "coherence": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "evidence_support": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "limitations_validity": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
   "defense_verdict": {{"status": "PASS or REVISE or FAIL", "overall_grade": 0-100, "chair_statement": "2-4 sentences on whether this passes a defense and why", "likely_committee_questions": ["A hard question the committee would ask", "..."]}}
 }}
 
@@ -585,13 +589,13 @@ Use "N/A" (grade null) ONLY when a dimension genuinely does not apply to this st
   "rq_resolution_map": [
     {{"research_question": "The question", "method_addresses_it": "yes or partly or no", "answer_given": "What the results say, or 'NONE'", "conclusiveness": "conclusive or suggestive or inconclusive or unanswered"}}
   ],
-  "statistical_soundness": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty"}},
-  "sample_adequacy": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "..."}},
-  "internal_validity": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "..."}},
-  "construct_validity": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "..."}},
-  "generalizability": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "..."}},
-  "novelty": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "..."}},
-  "rq_resolution": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "..."}},
+  "statistical_soundness": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "short verbatim quote grounding the judgment"}},
+  "sample_adequacy": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "...", "evidence": "..."}},
+  "internal_validity": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "...", "evidence": "..."}},
+  "construct_validity": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "...", "evidence": "..."}},
+  "generalizability": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "...", "evidence": "..."}},
+  "novelty": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "...", "evidence": "..."}},
+  "rq_resolution": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "...", "evidence": "..."}},
   "rigor_verdict": {{"status": "SOUND or QUESTIONABLE or UNSOUND", "overall_grade": 0-100, "statement": "2-4 sentences on whether the methodology actually supports the claims", "methodologist_questions": ["A hard rigor question the candidate must answer", "..."]}}
 }}
 
@@ -748,6 +752,8 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
             details = {"action": action} if action else None
             if grade is not None:
                 details = {**(details or {}), "grade": grade}
+            if data.get("evidence"):
+                details = {**(details or {}), "evidence": data["evidence"]}
             self.add_result(f"{chapter_name}: {label}", status, data.get("summary", ""), details)
 
     _COMMITTEE_ASPECTS = [
@@ -784,6 +790,8 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
             details = {"action": action} if action else None
             if grade is not None:
                 details = {**(details or {}), "grade": grade}
+            if data.get("evidence"):
+                details = {**(details or {}), "evidence": data["evidence"]}
             self.add_result(f"{chapter_name}: {label}", status, assessment, details)
 
         verdict = pub_results.get("committee_verdict")
@@ -863,6 +871,8 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
             details = {"action": action} if action else None
             if grade is not None:
                 details = {**(details or {}), "grade": grade}
+            if data.get("evidence"):
+                details = {**(details or {}), "evidence": data["evidence"]}
             self.add_result(f"{self._DEFENSE_HEADING}: {label}",
                             status, assessment, details)
 
@@ -943,7 +953,8 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
                 # (visible in the review sheet, excluded from every grade).
                 print(f"  ➖ {label}")
                 print(f"      > {wrap_text(assessment, indent='        ')}")
-                self.add_result(f"{self._RIGOR_HEADING}: {label}", Status.NA, assessment)
+                na_details = {"evidence": data["evidence"]} if data.get("evidence") else None
+                self.add_result(f"{self._RIGOR_HEADING}: {label}", Status.NA, assessment, na_details)
                 continue
 
             status, icon = self._parse_status(status_str)
@@ -959,6 +970,8 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
             details = {"action": action} if action else None
             if grade is not None:
                 details = {**(details or {}), "grade": grade}
+            if data.get("evidence"):
+                details = {**(details or {}), "evidence": data["evidence"]}
             self.add_result(f"{self._RIGOR_HEADING}: {label}", status, assessment, details)
 
         # Holistic soundness call: printed, not scored -- the six dimensions

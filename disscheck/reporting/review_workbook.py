@@ -73,7 +73,7 @@ _ORDER = ["Compliance", "Grammar", "Citations", "Clarity", "Structure",
 # "bucket" tags each check as one of the three scored buckets (matches
 # scoring.bucket_of): compliance vs quality vs deep (committee + defense).
 TOOL_COLUMNS = ["bucket", "category", "location", "check", "verdict", "grade",
-                "tool_feedback", "suggested_fix"]
+                "tool_feedback", "evidence", "suggested_fix"]
 RATER_COLUMNS = ["is_accurate", "recommend_fix", "feedback_depth", "notes"]
 COLUMNS = TOOL_COLUMNS + RATER_COLUMNS
 
@@ -86,7 +86,7 @@ _COMPLIANCE_RULE = re.compile(r"^Ch(?:apter)?\s*(\d+):\s*(.*)$")
 _VERDICT_FILL = {"PASS": "C6EFCE", "WARN": "FFEB9C", "FAIL": "FFC7CE"}
 _VERDICT_FONT = {"PASS": "006100", "WARN": "9C6500", "FAIL": "9C0006"}
 _WIDTHS = {"bucket": 11, "category": 22, "location": 26, "check": 30, "verdict": 9,
-           "grade": 7, "tool_feedback": 78, "suggested_fix": 60, "is_accurate": 12,
+           "grade": 7, "tool_feedback": 78, "evidence": 46, "suggested_fix": 60, "is_accurate": 12,
            "recommend_fix": 14, "feedback_depth": 16, "notes": 32}
 
 
@@ -128,6 +128,7 @@ def row_from_rating(r: Dict) -> Dict:
         "verdict": _verdict(r.get("status", "")),
         "grade": r.get("grade", ""),
         "tool_feedback": (r.get("message") or "").strip(),
+        "evidence": (r.get("evidence") or "").strip(),
         "suggested_fix": (r.get("action") or "").strip(),
     }
 
