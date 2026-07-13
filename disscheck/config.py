@@ -100,6 +100,15 @@ class Config:
     weight_soundness: float = 0.5
     weight_significance: float = 0.3
     weight_craft: float = 0.2
+    # Floor parameters -- explicitly fitted quantities, not truths. Sensitivity
+    # analysis on the pilot corpus shows the RANKING (top paper, bottom pair,
+    # calibration ordering) is invariant to these, but the score SCALE and the
+    # corpus spread are largely produced by the step gates. Keep them as
+    # reporting conventions until the ground-truth refit fits them; the
+    # ungated composite is always stored alongside (composite_uncapped).
+    soundness_worst_n: int = 5
+    # ((worst-soundness-threshold, composite-cap), ...) or () to disable gates.
+    soundness_gates: tuple = ((30, 40), (45, 55), (60, 70))
 
     # --- thresholds / metrics ---
     words_per_page: int = 250

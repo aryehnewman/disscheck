@@ -284,8 +284,10 @@ def _render_report(result: EvaluationResult, check_results: List[CheckResult]) -
         if result.submission_readiness is not None:
             extras.append(f"**Submission readiness:** {result.submission_readiness}%")
         if result.composite_cap is not None:
+            uncapped = (f", uncapped {result.composite_uncapped}"
+                        if result.composite_uncapped is not None else "")
             extras.append(f"**Gate:** composite capped at {result.composite_cap:.0f} "
-                          f"(worst soundness check {result.soundness_min:.0f})")
+                          f"(worst soundness check {result.soundness_min:.0f}{uncapped})")
         if result.divergence_flag:
             extras.append(f"🚩 **{result.divergence_flag}**")
         if extras:
