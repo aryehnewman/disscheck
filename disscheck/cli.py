@@ -155,9 +155,9 @@ def main(argv=None):
     # reflect the most recent run. Gitignored; best-effort, never fatal.
     write_dev_artifacts(result, check_results)
 
-    # Exit code mirrors the verdict (0 PASS, 1 REVISE, 2 FAIL).
+    # Exit code mirrors the verdict (0 PASS, 1 WARN/REVISE, 2 FAIL).
     if result.verdict:
-        sys.exit({"PASS": 0, "REVISE": 1, "FAIL": 2}.get(result.verdict.status, 0))
+        sys.exit({"PASS": 0, "WARN": 1, "REVISE": 1, "FAIL": 2}.get(result.verdict.status, 0))
 
 
 if __name__ == "__main__":

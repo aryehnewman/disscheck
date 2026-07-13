@@ -18,7 +18,7 @@ disscheck draft.pdf --handbook handbook.pdf  # checked against a specific handbo
 1. **Resolve requirements.** With a handbook, an LLM parses it (two passes: structure, then per-chapter detail) into a structured rubric, cached to JSON for reuse. Without a handbook, a **bundled generic doctoral rubric** is used (Introduction → Literature Review → Methodology → Results → Discussion).
 2. **Check each chapter** against its requirements via LLM (`DynamicChapterChecker`).
 3. **Review general quality** — grammar, missing citations, clarity, scholarly quality, contradictions, formatting style, paragraph structure — plus a per-chapter **committee-chair review** (originality, methodology, literature, argumentation, writing, depth) calibrated to a typical doctoral program, and a whole-document **defense-readiness review** that asks the question a committee actually decides at a defense: is the research gap clearly identified, do the stated contributions answer the research questions and close that gap, does filling it matter, does the problem→questions→method→results→contribution thread hold together, are the conclusions supported by the evidence, and are limitations/validity honestly addressed — ending in a holistic PASS/REVISE/FAIL defense verdict and the questions the committee would likely ask.
-4. **Score and report** — per-chapter grades, an overall grade, a PASS/REVISE/FAIL verdict, and a prioritized list of action items (`Scorer` → `EvaluationResult`).
+4. **Score and report** — per-chapter grades, three **construct axes** over the deep checks (soundness = mean of the worst 5, significance = mean of the top 3, craft = plain mean), a **submission readiness %** (handbook compliance, reported separately from quality), a gated composite (the worst single soundness check caps the scalar), a **FAIL < 60 / WARN 60–69 / PASS ≥ 70** verdict, and a prioritized list of action items (`Scorer` → `EvaluationResult`). The baseline equal-bucket-mean scheme remains selectable (`Config.aggregation = "A"`; see `docs/study_design.md`).
 
 The handbook is **optional**; the draft is the only required input.
 
@@ -61,7 +61,7 @@ disscheck DRAFT [--handbook HANDBOOK] [--model chatgpt|claude|gemini]
 | `--rate-all` | Include PASS items in the rating sheet (default: only WARN/FAIL). |
 | `-q, --quiet` | Print only the score and verdict. |
 
-Exit code mirrors the verdict: `0` PASS, `1` REVISE, `2` FAIL.
+Exit code mirrors the verdict: `0` PASS, `1` WARN/REVISE, `2` FAIL.
 
 ### Examples
 
@@ -119,7 +119,8 @@ You can hand-edit a `.requirements.json` to tune the rubric — it is just data 
 ## Configuration
 
 All knobs live in `disscheck/config.py` and can be set via env vars (see `.env.example`):
-model IDs, scoring weights (`compliance`/`quality`/`committee`), words-per-page,
+model IDs, the aggregation scheme (`DISSCHECK_AGGREGATION`: `A` baseline bucket-mean,
+`B` construct axes + gates — the default) and its axis weights, words-per-page,
 pass/warn thresholds, and the program/university/field/style strings injected into prompts.
 
 ## Project layout

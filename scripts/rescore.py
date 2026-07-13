@@ -53,12 +53,13 @@ def load_check_results(ratings_csv: Path):
     return results
 
 
-def rescore(in_dir: Path, name: str) -> str:
+def rescore(in_dir: Path, name: str, aggregation: str = "B") -> str:
     ratings, eval_path = in_dir / f"{name}.ratings.csv", in_dir / f"{name}.eval.json"
     if not ratings.exists() or not eval_path.exists():
         return f"{name}: missing ratings or eval file, skipped"
     old = json.loads(eval_path.read_text(encoding="utf-8"))
-    result = Scorer(load_check_results(ratings), config=Config()).compute()
+    result = Scorer(load_check_results(ratings),
+                    config=Config(aggregation=aggregation)).compute()
     new = result.to_json()
     # Keep the original run's identity; only the computed scores change.
     for k in ("paper_path", "handbook_path", "requirements_source", "university_name",
@@ -73,6 +74,9 @@ def rescore(in_dir: Path, name: str) -> str:
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Re-score eval results from rating sheets.")
     ap.add_argument("-i", "--input", default="dev/finetune")
+    ap.add_argument("-a", "--aggregation", default="B", choices=["A", "B"],
+                    help="Scoring scheme: A = baseline equal-bucket-mean, "
+                         "B = construct axes + soundness gates (default).")
     ap.add_argument("papers", nargs="*",
                     help="Paper names (default: every *.ratings.csv in the input dir).")
     args = ap.parse_args(argv)
@@ -80,7 +84,7 @@ def main(argv=None):
     names = args.papers or sorted(p.name[:-len(".ratings.csv")]
                                   for p in in_dir.glob("*.ratings.csv"))
     for name in names:
-        print(" ", rescore(in_dir, name))
+        print(" ", rescore(in_dir, name, aggregation=args.aggregation))
 
 
 if __name__ == "__main__":

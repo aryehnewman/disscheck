@@ -83,6 +83,24 @@ class Config:
     weight_quality: float = 0.25
     weight_committee: float = 0.15
 
+    # --- aggregation scheme ---
+    # "A" (baseline): overall grade = equal-weighted mean of the three bucket
+    #     grades (compliance/quality/deep), verdict PASS/FAIL at pass_threshold.
+    #     Kept selectable so the before/after aggregation comparison can be run
+    #     from the same raw check grades.
+    # "B": compliance is pulled out of the quality scalar and reported as
+    #     "submission readiness"; the deep checks are aggregated into three
+    #     construct axes (soundness = mean of worst-5, significance = mean of
+    #     top-3, craft = plain mean); gates on the worst single soundness check
+    #     cap the composite; verdict bands FAIL <60 / WARN 60-69 / PASS >=70.
+    aggregation: str = "B"
+    # Composite axis weights for scheme B (placeholders until refit against
+    # ground-truth anchor ranks; the three axes + readiness are the primary
+    # report, the scalar is for contexts where a single number is unavoidable).
+    weight_soundness: float = 0.5
+    weight_significance: float = 0.3
+    weight_craft: float = 0.2
+
     # --- thresholds / metrics ---
     words_per_page: int = 250
     pass_threshold: int = 70       # grade >= this -> PASS
@@ -155,6 +173,7 @@ class Config:
           DISSCHECK_UNIVERSITY_NAME       university string for prompts
           DISSCHECK_FIELD_NAME            field string for prompts
           DISSCHECK_STYLE_GUIDE           citation/format style
+          DISSCHECK_AGGREGATION           scoring scheme: "A" (baseline) or "B"
         """
         models = dict(DEFAULT_MODELS)
         # Any registry key can be re-pointed with DISSCHECK_MODEL_ID_<KEY>.
@@ -171,6 +190,7 @@ class Config:
             university_name=os.environ.get("DISSCHECK_UNIVERSITY_NAME", cls.university_name),
             field_name=os.environ.get("DISSCHECK_FIELD_NAME", cls.field_name),
             style_guide=os.environ.get("DISSCHECK_STYLE_GUIDE", cls.style_guide),
+            aggregation=os.environ.get("DISSCHECK_AGGREGATION", cls.aggregation).upper(),
             thinking_budget=int(thinking_env) if thinking_env not in (None, "") else None,
         )
         if overrides:

@@ -50,6 +50,7 @@ _CATEGORY = {
     "Generalizability":           "Generalizability",
     "Novelty vs Prior Work":      "Novelty",
     "Research Questions Answered": "RQ answers",
+    "Feasibility & Reproducibility": "Feasibility",
 }
 # Whole-document dimensions (judged once, not per chapter): the
 # defense-readiness and research-rigor reviews.
@@ -58,7 +59,7 @@ _WHOLE_DOC = {"Research Gap", "Contribution Fills Gap", "Contribution Significan
               "Limitations & Validity",
               "Statistical Soundness", "Sample Adequacy", "Internal Validity",
               "Construct Validity", "Generalizability", "Novelty vs Prior Work",
-              "Research Questions Answered"}
+              "Research Questions Answered", "Feasibility & Reproducibility"}
 
 # Stable column ordering for sorting rows within a tab.
 _ORDER = ["Compliance", "Grammar", "Citations", "Clarity", "Structure",
@@ -68,7 +69,8 @@ _ORDER = ["Compliance", "Grammar", "Citations", "Clarity", "Structure",
           "Research gap", "Contribution vs RQ", "Significance",
           "Coherence", "Evidence", "Limitations",
           "Statistical soundness", "Sample adequacy", "Internal validity",
-          "Construct validity", "Generalizability", "Novelty", "RQ answers"]
+          "Construct validity", "Generalizability", "Novelty", "RQ answers",
+          "Feasibility"]
 
 # "bucket" tags each check as one of the three scored buckets (matches
 # scoring.bucket_of): compliance vs quality vs deep (committee + defense).
@@ -199,7 +201,7 @@ def _write_index(ws, papers, wrap):
     ]:
         row(a, b)
     row()
-    row("VERDICT / GRADE", "PASS = grade >= 70 · FAIL = below 70 · WARN = a borderline single check (~60-79)", head=True)
+    row("VERDICT / GRADE", "non-overlapping bands: FAIL = below 60 · WARN = 60-69 · PASS = 70 and up", head=True)
     row()
     row("PAPER TABS", "overall grade · verdict", head=True)
     for p in papers:

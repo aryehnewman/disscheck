@@ -110,7 +110,7 @@ def test_scorer_produces_verdict_and_actions():
     result = Scorer(_sample_results(), config=Config()).compute()
     assert 0 <= result.overall_grade <= 100
     assert result.verdict is not None
-    assert result.verdict.status in {"PASS", "REVISE", "FAIL"}
+    assert result.verdict.status in {"PASS", "WARN", "REVISE", "FAIL"}
     # The FAIL with grade<50 should be a critical action and sorted first.
     assert result.verdict.priority_actions[0].severity == "critical"
 
@@ -128,18 +128,137 @@ def test_bucket_scoring():
     assert bucket_of(results[2]) == "quality"
     assert bucket_of(results[3]) == "deep" and bucket_of(results[4]) == "deep"
 
+    # Bucket grades are descriptive under both schemes and must not change.
     b = Scorer(results, config=Config()).compute().buckets
     assert b["compliance"] == {"grade": 65.0, "status": "FAIL", "n_checks": 2}   # (90+40)/2
     assert b["quality"]["grade"] == 80.0 and b["quality"]["status"] == "PASS"
     assert b["deep"]["grade"] == 82.5 and b["deep"]["status"] == "PASS"          # (75+90)/2
 
-    res = Scorer(results, config=Config()).compute()
-    # Overall = mean(65, 80, 82.5) = 75.8 -> PASS at 70, DESPITE the grade-40 critical
-    # (the old critical-fail override is gone).
-    assert res.overall_grade == 75.8 and res.verdict.status == "PASS"
+    # Aggregation A (baseline): overall = mean(65, 80, 82.5) = 75.8 -> PASS at 70,
+    # DESPITE the grade-40 critical (no critical-fail override).
+    res_a = Scorer(results, config=Config(aggregation="A")).compute()
+    assert res_a.overall_grade == 75.8 and res_a.verdict.status == "PASS"
+    assert res_a.aggregation == "A" and not res_a.axes
     # And a genuinely weak paper falls below the line.
     low = [CheckResult("Ch1: A - x", Status.FAIL, "", "Chapter 1", {"grade": 50})]
-    assert Scorer(low, config=Config()).compute().verdict.status == "FAIL"
+    assert Scorer(low, config=Config(aggregation="A")).compute().verdict.status == "FAIL"
+
+    # Aggregation B (default): composite over the axes that ran -- significance
+    # (Research Gap 90) and craft (Technical Sophistication 75), weights
+    # renormalized: (.3*90 + .2*75)/.5 = 84. Compliance stays out of the scalar.
+    res_b = Scorer(results, config=Config()).compute()
+    assert res_b.aggregation == "B"
+    assert res_b.axes["significance"]["grade"] == 90.0
+    assert res_b.axes["craft"]["grade"] == 75.0
+    assert res_b.axes["soundness"]["grade"] is None       # no soundness checks ran
+    assert res_b.overall_grade == 84.0 and res_b.verdict.status == "PASS"
+    assert res_b.submission_readiness == 65.0             # = compliance bucket grade
+
+
+def test_construct_classes_and_axis_aggregation():
+    # The three construct axes: soundness = mean of the WORST 5 (floor),
+    # significance = mean of the TOP 3 (peak), craft = plain mean.
+    from disscheck.checkers.scoring import construct_class_of
+
+    soundness = [
+        ("Research Rigor: Statistical Soundness", 30),
+        ("Research Rigor: Internal Validity", 40),
+        ("Research Rigor: Construct Validity", 50),
+        ("Research Rigor: Sample Adequacy", 60),
+        ("Chapter 4: Data: Methodological Soundness", 70),
+        ("Defense Readiness: Claims Supported by Evidence", 95),  # outside worst-5
+        ("Research Rigor: Research Questions Answered", 90),      # outside worst-5
+    ]
+    significance = [
+        ("Defense Readiness: Research Gap", 90),
+        ("Defense Readiness: Contribution Significance", 80),
+        ("Research Rigor: Novelty vs Prior Work", 70),
+        ("Chapter 1: Intro: Originality & Contribution", 40),     # outside top-3
+    ]
+    craft = [
+        ("Chapter 1: Intro: Scholarly Writing", 80),
+        ("Chapter 2: Review: Command of Literature", 60),
+        ("Research Rigor: Generalizability", 70),
+    ]
+    results = [CheckResult(rule, Status.PASS, "", "Quality", {"grade": g})
+               for rule, g in soundness + significance + craft]
+    for r, cls in zip(results, ["soundness"] * 7 + ["significance"] * 4 + ["craft"] * 3):
+        assert construct_class_of(r) == cls, r.rule
+    assert construct_class_of(
+        CheckResult("Ch1: A - x", Status.PASS, "", "Chapter 1", {"grade": 90})) is None
+
+    res = Scorer(results, config=Config()).compute()
+    assert res.axes["soundness"]["grade"] == 50.0        # (30+40+50+60+70)/5
+    assert res.axes["significance"]["grade"] == 80.0     # (90+80+70)/3
+    assert res.axes["craft"]["grade"] == 70.0            # (80+60+70)/3
+    assert res.soundness_min == 30.0
+
+
+def test_soundness_gates_cap_composite():
+    # A paper whose validity floor is broken cannot composite above the cap,
+    # no matter how polished significance and craft are.
+    from disscheck.checkers.scoring import soundness_cap
+
+    assert soundness_cap(20) == 40 and soundness_cap(30) == 40
+    assert soundness_cap(31) == 55 and soundness_cap(45) == 55
+    assert soundness_cap(46) == 70 and soundness_cap(60) == 70
+    assert soundness_cap(61) is None and soundness_cap(None) is None
+
+    def paper(min_soundness):
+        return [
+            CheckResult("Research Rigor: Statistical Soundness", Status.FAIL,
+                        "", "Quality", {"grade": min_soundness}),
+            CheckResult("Defense Readiness: Research Gap", Status.PASS,
+                        "", "Quality", {"grade": 95}),
+            CheckResult("Chapter 1: Intro: Scholarly Writing", Status.PASS,
+                        "", "Quality", {"grade": 95}),
+        ]
+    res = Scorer(paper(20), config=Config()).compute()
+    assert res.composite_cap == 40 and res.overall_grade == 40.0
+    assert res.verdict.status == "FAIL"
+    assert "soundness gate" in res.verdict.summary
+    res = Scorer(paper(65), config=Config()).compute()
+    assert res.composite_cap is None and res.overall_grade > 70
+
+
+def test_verdict_bands_non_overlapping():
+    # FAIL < 60 <= WARN < 70 <= PASS -- no overlap between WARN and PASS.
+    def one(grade):
+        return [CheckResult("Research Rigor: Internal Validity",
+                            Status.WARNING, "", "Quality", {"grade": grade})]
+    assert Scorer(one(59), config=Config()).compute().verdict.status == "FAIL"
+    assert Scorer(one(60), config=Config()).compute().verdict.status == "WARN"
+    assert Scorer(one(69), config=Config()).compute().verdict.status == "WARN"
+    assert Scorer(one(70), config=Config()).compute().verdict.status == "PASS"
+
+
+def test_divergence_flag():
+    # compliance - deep >= 15 -> the template-polished profile flag.
+    def paper(compliance_grade, deep_grade):
+        return [
+            CheckResult("Ch1: A - x", Status.PASS, "", "Chapter 1",
+                        {"grade": compliance_grade}),
+            CheckResult("Research Rigor: Internal Validity", Status.PASS, "",
+                        "Quality", {"grade": deep_grade}),
+        ]
+    res = Scorer(paper(82, 55), config=Config()).compute()
+    assert res.divergence_flag == "template-polished, substance-weak"
+    assert Scorer(paper(70, 60), config=Config()).compute().divergence_flag == ""
+    # Scheme A never flags.
+    assert Scorer(paper(82, 55), config=Config(aggregation="A")).compute().divergence_flag == ""
+
+
+def test_feasibility_dimension_is_soundness_class():
+    from disscheck.checkers.scoring import construct_class_of, bucket_of
+    from disscheck.reporting.review_workbook import classify, bucket_for
+    r = CheckResult("Research Rigor: Feasibility & Reproducibility",
+                    Status.FAIL, "GPT-3 fine-tuning API cannot do this.",
+                    "Quality", {"grade": 35})
+    assert bucket_of(r) == "deep"
+    assert construct_class_of(r) == "soundness"          # feeds the floor + gates
+    category, location, _ = classify("Quality", r.rule)
+    assert category == "Feasibility" and location == "Whole document"
+    assert bucket_for(category) == "deep"
 
 
 def test_deep_dimensions_are_weighted():
@@ -381,6 +500,9 @@ def test_rigor_dimensions_score_into_deep_bucket():
     res = Scorer(results, config=Config()).compute()
     assert res.buckets["deep"]["grade"] == 40.0
     assert res.buckets["deep"]["n_checks"] == 1          # N/A dimension excluded
+    # ...and excluded from the axis denominators too (the N/A convention).
+    assert res.axes["soundness"]["n_checks"] == 1
+    assert res.axes["soundness"]["grade"] == 40.0
 
 
 def test_review_workbook_build(tmp_path):

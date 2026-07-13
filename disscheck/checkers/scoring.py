@@ -45,6 +45,71 @@ def bucket_of(result: CheckResult) -> str:
     return "quality" if label in _QUALITY_LABELS else "deep"
 
 
+# ---------------------------------------------------------------------------
+# Construct classes (Aggregation B)
+# ---------------------------------------------------------------------------
+# Under scheme B every deep check belongs to one of three construct axes, each
+# aggregated by what it measures:
+#   soundness    : is the study actually valid? A single fatal flaw sinks a
+#                  study, so this is a FLOOR metric -- the mean of the worst 5.
+#   significance : does the contribution matter? A dissertation needs one real
+#                  contribution, not nine, so this is a PEAK metric -- the mean
+#                  of the top 3.
+#   craft        : scholarly execution; a plain mean is fine.
+CONSTRUCT_CLASSES = ("soundness", "significance", "craft")
+
+_SOUNDNESS_LABELS = {
+    "Methodological Soundness", "Internal Validity", "Construct Validity",
+    "Statistical Soundness", "Claims Supported by Evidence",
+    "Research Questions Answered", "Sample Adequacy",
+    "Coherence (Golden Thread)", "Limitations & Validity",
+    "Feasibility & Reproducibility",
+}
+_SIGNIFICANCE_LABELS = {
+    "Novelty vs Prior Work", "Contribution Significance", "Research Gap",
+    "Contribution Fills Gap", "Originality & Contribution",
+}
+_CRAFT_LABELS = {
+    "Scholarly Writing", "Command of Literature", "Technical Sophistication",
+    "Intellectual Rigor", "Generalizability",
+}
+
+# How many checks each floor/peak aggregate draws on.
+SOUNDNESS_WORST_N = 5
+SIGNIFICANCE_TOP_N = 3
+
+# Gates on the worst single soundness check: a paper whose validity floor is
+# this low cannot composite above the cap, no matter how polished the rest is.
+# (worst soundness grade <= threshold) -> composite cap.
+SOUNDNESS_GATES = ((30, 40), (45, 55), (60, 70))
+
+
+def construct_class_of(result: CheckResult) -> Optional[str]:
+    """Which construct axis a deep check feeds (None for non-deep checks).
+
+    An unrecognized deep label falls into craft (the plain mean) -- the least
+    distorting default for a dimension nobody classified.
+    """
+    if bucket_of(result) != "deep":
+        return None
+    label = result.rule.rsplit(":", 1)[-1].strip()
+    if label in _SOUNDNESS_LABELS:
+        return "soundness"
+    if label in _SIGNIFICANCE_LABELS:
+        return "significance"
+    return "craft"
+
+
+def soundness_cap(min_grade: Optional[float]) -> Optional[float]:
+    """The composite cap implied by the worst single soundness check."""
+    if min_grade is None:
+        return None
+    for threshold, cap in SOUNDNESS_GATES:
+        if min_grade <= threshold:
+            return float(cap)
+    return None
+
+
 # Per-dimension weights inside a bucket's average. Not every deep question is
 # equally diagnostic of a sound dissertation: whether the statistics are
 # appropriate, whether the results can be attributed to what the author claims,
@@ -101,7 +166,7 @@ class PriorityAction:
 
 @dataclass
 class Verdict:
-    status: str             # "PASS", "REVISE", "FAIL"
+    status: str             # "PASS", "WARN", "FAIL" (scheme B) / "PASS", "REVISE", "FAIL" (A)
     summary: str
     priority_actions: List[PriorityAction] = field(default_factory=list)
     strengths: List[str] = field(default_factory=list)
@@ -144,8 +209,21 @@ class EvaluationResult:
     chapters: List[ChapterScore] = field(default_factory=list)
     quality_scores: Dict[str, Dict] = field(default_factory=dict)
     # Per-bucket {grade, status ("PASS"/"FAIL"/"N/A"), n_checks} for
-    # compliance / quality / deep. The overall grade is their equal-weighted mean.
+    # compliance / quality / deep. Under Aggregation A the overall grade is
+    # their equal-weighted mean; under B they are descriptive only.
     buckets: Dict[str, Dict] = field(default_factory=dict)
+    # Aggregation B: per-axis {grade, status, n_checks, basis} for
+    # soundness / significance / craft. Checks with no grade (N/A or failed
+    # LLM calls) are excluded from every axis denominator.
+    axes: Dict[str, Dict] = field(default_factory=dict)
+    aggregation: str = ""                     # "A" or "B" (scheme that scored this)
+    soundness_min: Optional[float] = None     # worst single soundness check
+    composite_cap: Optional[float] = None     # cap applied by the soundness gates
+    # Compliance reported on its own: it measures handbook conformity, not
+    # quality, so it stays out of the composite scalar.
+    submission_readiness: Optional[float] = None
+    # "template-polished, substance-weak" when compliance - deep >= 15.
+    divergence_flag: str = ""
     overall_grade: float = 0.0
     overall_compliance_rate: float = 0.0
     verdict: Optional[Verdict] = None
@@ -205,28 +283,123 @@ class Scorer:
         quality_scores = self._build_quality_scores(quality_items)
         buckets = self._build_buckets()
 
-        # Overall grade = equal-weighted mean of the buckets that actually ran.
-        present = [buckets[b]["grade"] for b in BUCKETS if buckets[b]["grade"] is not None]
-        overall = round(sum(present) / len(present), 1) if present else 0.0
+        scheme = str(getattr(self.config, "aggregation", "B") or "B").upper()
 
         # N/A checks (wholly-inapplicable requirements) are not scored: they
-        # already carry no grade (so they don't affect bucket averages) and are
-        # excluded from the pass-rate denominator here.
+        # carry no grade, so they are excluded from every denominator -- bucket
+        # averages, axis aggregates, and the pass rate here.
         scored = [r for r in self.check_results if r.status != Status.NA]
         total = len(scored)
         passed = sum(1 for r in scored if r.status == Status.PASS)
         compliance_rate = passed / total if total > 0 else 0.0
 
-        verdict = self._generate_verdict(buckets, overall)
+        axes: Dict[str, Dict] = {}
+        soundness_min = cap = None
+        readiness = divergence = None
+
+        if scheme == "A":
+            # Baseline: equal-weighted mean of the buckets that actually ran.
+            present = [buckets[b]["grade"] for b in BUCKETS if buckets[b]["grade"] is not None]
+            overall = round(sum(present) / len(present), 1) if present else 0.0
+            verdict = self._generate_verdict_a(buckets, overall)
+        else:
+            axes, soundness_min = self._build_axes()
+            overall, cap = self._composite(axes, buckets, soundness_min)
+            readiness = buckets["compliance"]["grade"]
+            divergence = self._divergence(buckets)
+            verdict = self._generate_verdict_b(axes, overall, cap, soundness_min,
+                                               readiness, divergence)
 
         return EvaluationResult(
             chapters=chapters,
             quality_scores=quality_scores,
             buckets=buckets,
+            axes=axes,
+            aggregation=scheme,
+            soundness_min=soundness_min,
+            composite_cap=cap,
+            submission_readiness=readiness,
+            divergence_flag=divergence or "",
             overall_grade=overall,
             overall_compliance_rate=round(compliance_rate, 3),
             verdict=verdict,
         )
+
+    # --- Aggregation B -------------------------------------------------
+
+    def _band_status(self, grade: Optional[float]) -> str:
+        """Non-overlapping verdict bands: FAIL <warn / WARN [warn,pass) / PASS >=pass."""
+        if grade is None:
+            return "N/A"
+        if grade >= self.config.pass_threshold:
+            return "PASS"
+        return "WARN" if grade >= self.config.warn_threshold else "FAIL"
+
+    def _build_axes(self):
+        """Per-construct-axis aggregate grades over the graded deep checks."""
+        grouped: Dict[str, List[float]] = {c: [] for c in CONSTRUCT_CLASSES}
+        for r in self.check_results:
+            cls = construct_class_of(r)
+            if cls is None:
+                continue
+            grade = r.details.get("grade") if r.details else None
+            if grade is None:                # N/A or failed LLM call: no grade,
+                continue                     # excluded from the denominator
+            grouped[cls].append(float(grade))
+
+        def agg(cls: str, grades: List[float]) -> Optional[float]:
+            if not grades:
+                return None
+            if cls == "soundness":           # floor: mean of the worst N
+                use = sorted(grades)[:SOUNDNESS_WORST_N]
+            elif cls == "significance":      # peak: mean of the top N
+                use = sorted(grades, reverse=True)[:SIGNIFICANCE_TOP_N]
+            else:                            # craft: plain mean
+                use = grades
+            return round(sum(use) / len(use), 1)
+
+        basis = {"soundness": f"mean of worst {SOUNDNESS_WORST_N}",
+                 "significance": f"mean of top {SIGNIFICANCE_TOP_N}",
+                 "craft": "mean"}
+        axes = {}
+        for cls in CONSTRUCT_CLASSES:
+            g = agg(cls, grouped[cls])
+            axes[cls] = {"grade": g, "status": self._band_status(g),
+                         "n_checks": len(grouped[cls]), "basis": basis[cls]}
+        soundness_min = min(grouped["soundness"]) if grouped["soundness"] else None
+        return axes, soundness_min
+
+    def _composite(self, axes: Dict[str, Dict], buckets: Dict[str, Dict],
+                   soundness_min: Optional[float]):
+        """Weighted axis composite, capped by the soundness gates.
+
+        Weights renormalize over the axes that actually have graded checks. If
+        no deep checks ran at all, fall back to the bucket mean so a
+        compliance-only run still gets a defensible number.
+        """
+        weights = {"soundness": self.config.weight_soundness,
+                   "significance": self.config.weight_significance,
+                   "craft": self.config.weight_craft}
+        present = [(axes[c]["grade"], weights[c]) for c in CONSTRUCT_CLASSES
+                   if axes[c]["grade"] is not None]
+        if present:
+            composite = sum(g * w for g, w in present) / sum(w for _, w in present)
+        else:
+            bucket_grades = [buckets[b]["grade"] for b in BUCKETS
+                             if buckets[b]["grade"] is not None]
+            composite = sum(bucket_grades) / len(bucket_grades) if bucket_grades else 0.0
+        cap = soundness_cap(soundness_min)
+        if cap is not None and composite > cap:
+            return round(cap, 1), cap
+        return round(composite, 1), cap
+
+    def _divergence(self, buckets: Dict[str, Dict]) -> Optional[str]:
+        """Flag the template-polished profile: high handbook conformity over weak substance."""
+        comp = buckets["compliance"]["grade"]
+        deep = buckets["deep"]["grade"]
+        if comp is not None and deep is not None and comp - deep >= 15:
+            return "template-polished, substance-weak"
+        return None
 
     def _build_buckets(self) -> Dict[str, Dict]:
         """Weighted mean grade + pass/fail for each bucket.
@@ -299,7 +472,7 @@ class Scorer:
             scores[category] = {"status": r.status.value, "grade": grade, "message": r.message}
         return scores
 
-    def _generate_verdict(self, buckets: Dict[str, Dict], overall_grade: float) -> Verdict:
+    def _priority_actions(self) -> List[PriorityAction]:
         actions = []
         priority_counter = 0
         for r in self.check_results:
@@ -326,13 +499,17 @@ class Scorer:
         actions.sort(key=lambda a: severity_order.get(a.severity, 3))
         for i, a in enumerate(actions):
             a.priority = i + 1
+        return actions
 
+    def _strengths(self) -> List[str]:
         strengths = []
         pass_count = sum(1 for r in self.check_results if r.status == Status.PASS)
         total = sum(1 for r in self.check_results if r.status != Status.NA)
         if pass_count > 0:
             strengths.append(f"{pass_count}/{total} checks passed")
+        return strengths
 
+    def _generate_verdict_a(self, buckets: Dict[str, Dict], overall_grade: float) -> Verdict:
         # Overall verdict = straight threshold on the equal-weighted aggregate.
         # No critical-fail override; each bucket already stands on its own.
         threshold = self.config.pass_threshold
@@ -348,7 +525,35 @@ class Scorer:
                        f"({detail}). Failing: {', '.join(failing) or 'none'}.")
 
         return Verdict(status=status, summary=summary,
-                       priority_actions=actions, strengths=strengths)
+                       priority_actions=self._priority_actions(),
+                       strengths=self._strengths())
+
+    def _generate_verdict_b(self, axes: Dict[str, Dict], composite: float,
+                            cap: Optional[float], soundness_min: Optional[float],
+                            readiness: Optional[float],
+                            divergence: Optional[str]) -> Verdict:
+        # Non-overlapping bands on the axis composite:
+        # FAIL < warn_threshold <= WARN < pass_threshold <= PASS.
+        status = self._band_status(composite)
+        detail = " · ".join(f"{c} {axes[c]['grade']:.0f}" for c in CONSTRUCT_CLASSES
+                            if axes[c]["grade"] is not None) or "no deep checks ran"
+        parts = [f"Composite {composite:.0f}/100 ({detail})"]
+        if cap is not None:
+            parts.append(f"capped at {cap:.0f} by the soundness gate "
+                         f"(worst soundness check {soundness_min:.0f}/100)")
+        if readiness is not None:
+            parts.append(f"submission readiness {readiness:.0f}%")
+        if divergence:
+            parts.append(f"flag: {divergence}")
+        band = {"PASS": f"PASS at ≥{self.config.pass_threshold}",
+                "WARN": (f"WARN ({self.config.warn_threshold}-"
+                         f"{self.config.pass_threshold - 1})"),
+                "FAIL": f"FAIL below {self.config.warn_threshold}"}.get(status, status)
+        summary = f"{band} — " + "; ".join(parts) + "."
+
+        return Verdict(status=status, summary=summary,
+                       priority_actions=self._priority_actions(),
+                       strengths=self._strengths())
 
     # ------------------------------------------------------------------
 
@@ -387,7 +592,7 @@ def print_evaluation(result: EvaluationResult):
 
     if result.buckets:
         print(f"\n{'-' * 70}\nBUCKET SCORES (each pass/fail on its own)\n{'-' * 70}")
-        _bi = {"PASS": "✅", "FAIL": "❌", "N/A": "➖"}
+        _bi = {"PASS": "✅", "WARN": "⚠️", "FAIL": "❌", "N/A": "➖"}
         for b in BUCKETS:
             data = result.buckets.get(b, {})
             g = data.get("grade")
@@ -395,13 +600,31 @@ def print_evaluation(result: EvaluationResult):
             print(f"  {_bi.get(data.get('status'), '•')} {b.capitalize():11}"
                   f" {g_str:>10}  ({data.get('status')})")
 
+    if result.axes:
+        print(f"\n{'-' * 70}\nCONSTRUCT AXES (the primary report under Aggregation B)\n{'-' * 70}")
+        _ai = {"PASS": "✅", "WARN": "⚠️", "FAIL": "❌", "N/A": "➖"}
+        for c in CONSTRUCT_CLASSES:
+            data = result.axes.get(c, {})
+            g = data.get("grade")
+            g_str = f"{g:.1f}/100" if g is not None else "n/a"
+            print(f"  {_ai.get(data.get('status'), '•')} {c.capitalize():13}"
+                  f" {g_str:>10}  ({data.get('basis', '')}, {data.get('n_checks', 0)} checks)")
+        if result.submission_readiness is not None:
+            print(f"  📋 Submission readiness: {result.submission_readiness:.1f}% "
+                  f"(handbook conformity — reported separately, not in the composite)")
+        if result.composite_cap is not None:
+            print(f"  🚧 Composite capped at {result.composite_cap:.0f} — worst "
+                  f"soundness check is {result.soundness_min:.0f}/100")
+        if result.divergence_flag:
+            print(f"  🚩 {result.divergence_flag}")
+
     print(f"\n{'=' * 70}")
     print(f"  OVERALL GRADE: {result.overall_grade:.1f}/100")
     print(f"  Compliance Rate: {result.overall_compliance_rate:.0%}")
 
     if result.verdict:
         v = result.verdict
-        _vi = {"PASS": "🎉", "REVISE": "⚠️", "FAIL": "❌"}
+        _vi = {"PASS": "🎉", "WARN": "⚠️", "REVISE": "⚠️", "FAIL": "❌"}
         print(f"\n  {_vi.get(v.status, '•')} VERDICT: {v.status}")
         print(f"  {v.summary}")
         if v.priority_actions:

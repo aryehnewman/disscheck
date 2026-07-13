@@ -43,6 +43,22 @@ def wrap_text(text: str, width: int = 70, indent: str = "         ") -> str:
     return textwrap.TextWrapper(width=width, initial_indent="", subsequent_indent=indent).fill(text)
 
 
+# Explicit score anchors shared by every grading prompt. Without them the
+# grades cluster on a handful of round values ({0, 50, 65, 75, 85, 95, 100} in
+# the pilot corpus) -- classic LLM anchor bias -- which flattens exactly the
+# floor/peak aggregates the scoring depends on.
+SCORE_ANCHORS = """## SCORE ANCHORS (apply to every "grade" you output)
+Use the FULL 0-100 range and interpolate between anchors; do NOT cluster on
+round favorites like 50/65/75/85/95:
+  0   = absent -- the aspect is missing entirely or fundamentally broken
+  25  = severely deficient -- pervasive problems; this aspect needs a rewrite
+  50  = deficient -- real substance attempted, but not defensible as it stands
+  75  = sound -- genuine weaknesses remain, but all are clearly repairable
+  90  = strong -- minor polish would fix everything you noted
+  100 = exemplary -- you have no substantive improvement to suggest
+Status bands: PASS 80-100 / WARN 60-79 / FAIL below 60."""
+
+
 class GeneralQualityChecker:
     """LLM-based general quality + committee review checker (reads PDF text)."""
 
@@ -246,8 +262,10 @@ that the judgment rests on -- or "absent: <where you looked>" when judging a gap
   "paragraph_structure": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty", "evidence": "..."}}
 }}
 
-Grading scale: 80-100 PASS, 60-79 WARN, below 60 FAIL. For WARN/FAIL always include a
-specific actionable "action". Be thorough but fair. Return valid JSON only."""
+{SCORE_ANCHORS}
+
+For WARN/FAIL always include a specific actionable "action". Be thorough but fair.
+Return valid JSON only."""
 
         # Reasoning models occasionally return an empty or unparseable response;
         # retry a few times (with more room on later attempts) so a transient blip
@@ -315,7 +333,9 @@ CONTEXT:
 ## COMMITTEE CHAIR EVALUATION
 As committee chair, evaluate each criterion by its ACTUAL soundness against genuine doctoral standards. The question is "Is this criterion genuinely sound and defensible as doctoral work?" -- do not credit work that has not earned it, and do not withhold credit merely because the work is not elite. Aim for the accurate call a fair expert would confirm.
 
-1. **ORIGINALITY & CONTRIBUTION**: Genuine scholarly contribution? (PASS 80-100 / WARN 60-79 / FAIL 0-59)
+1. **ORIGINALITY & CONTRIBUTION**: Genuine scholarly contribution? Judge originality
+   against the literature AS OF THE SUBMISSION DATE given in the context above --
+   work published after submission neither strengthens nor weakens it. (PASS 80-100 / WARN 60-79 / FAIL 0-59)
 2. **METHODOLOGICAL SOUNDNESS**: Rigorous and defensible? (PASS / WARN / FAIL / N/A if not applicable to this section)
 3. **COMMAND OF LITERATURE**: Engages adequately with relevant scholarly literature? (PASS / WARN / FAIL)
 4. **INTELLECTUAL RIGOR**: Tight, logical argumentation; claims supported? (PASS / WARN / FAIL)
@@ -335,6 +355,8 @@ that the judgment rests on -- or "absent: <where you looked>" when judging a gap
   "technical_depth": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "chair_assessment": "...", "strengths": [], "concerns": [], "evidence": "..."}},
   "committee_verdict": {{"status": "PASS or WARN or FAIL", "overall_grade": 0-100, "chair_vote": "PASS, WARN, or FAIL", "chair_statement": "Formal statement explaining your decision", "required_before_defense": ["..."], "commendations": ["..."]}}
 }}
+
+{SCORE_ANCHORS}
 
 Judge the work's actual soundness at genuine doctoral standards. In every assessment and concern, state issues plainly and specifically, grounded in the text -- do NOT inflate grades to be generous, and do NOT use hyperbole (e.g., "shocking", "unacceptable", "entirely unsuitable"). Be rigorous, fair, specific, and constructive."""
 
@@ -438,7 +460,8 @@ A dissertation fails on a small set of document-level reasons, and those are wha
 - The stated contributions do not actually answer the research questions.
 - The thread is broken: the method does not fit the questions, or the results do not address them, or the discussion does not connect back.
 - The conclusions over-claim -- they reach past what the results support.
-- Limitations and threats to validity are ignored or hand-waved.
+- The study's validity does not survive its limitations -- whether those threats
+  are confessed in a limitations section or ignored entirely.
 
 Grade what the work merits: PASS only a dissertation that is genuinely sound and defensible; FAIL on fundamental deficiencies on the points above -- do not credit work that has not earned it. Do NOT fail merely for lacking elite polish or top-venue publishability; the bar is soundness, not prestige. Judge the substance, not the prose. Be rigorous, fair, and constructive. Return ONLY valid JSON."""
 
@@ -459,12 +482,12 @@ CONTEXT:
 
 ## STEP 2 -- JUDGE these six dimensions (PASS 80-100 / WARN 60-79 / FAIL 0-59)
 
-1. **RESEARCH GAP** -- Is the gap identified clearly and specifically, and positioned against existing literature? A vague "little research exists on X" is NOT enough.
+1. **RESEARCH GAP** -- Is the gap identified clearly and specifically, and positioned against existing literature? A vague "little research exists on X" is NOT enough. Judge the gap against the literature AS OF THE SUBMISSION DATE given in the context above, not against work published since.
 2. **CONTRIBUTION FILLS THE GAP** -- Do the stated contributions and findings actually answer the research questions and close that gap? There should be a contribution for every question, and every contribution should trace back to a question and to evidence. Penalize unanswered questions, contributions that drifted from the questions, and contributions asserted but not evidenced.
-3. **SIGNIFICANCE** -- Does filling this gap matter? Would answering these questions meaningfully advance theory, practice, or the field? Is the contribution non-trivial and doctoral in ambition?
+3. **SIGNIFICANCE** -- Does filling this gap matter? Would answering these questions meaningfully advance theory, practice, or the field? Is the contribution non-trivial and doctoral in ambition? Assess significance as of the SUBMISSION DATE: what the field knew then is the baseline, and later developments neither add to nor subtract from it.
 4. **COHERENCE (GOLDEN THREAD)** -- Do problem -> research questions -> method -> results -> discussion -> contribution connect into one line of argument? Is the methodology appropriate for answering the questions, and do the results actually address them?
 5. **CLAIMS SUPPORTED BY EVIDENCE** -- Are the conclusions backed by the results as presented, without over-claiming or generalizing past the data/scope?
-6. **LIMITATIONS & VALIDITY** -- Are threats to validity and the study's limitations honestly identified and addressed, rather than ignored or hand-waved?
+6. **LIMITATIONS & VALIDITY** -- Does the study's validity SURVIVE its own limitations? Score the RESIDUAL validity of the findings once the stated limitations and any unstated threats are taken into account -- NOT the candor of the disclosure. Honestly confessing a flaw earns no points: a study whose stated limitations undermine its core claims scores LOW here even if the limitations section is thorough and frank; a study whose limitations are real but peripheral to the claims scores high.
 
 ## STEP 3 -- OVERALL DEFENSE CALL
 - Give a holistic verdict on the work's actual soundness: is it genuinely defensible as-is? (PASS = sound and defensible now / REVISE = defensible after revisions / FAIL = not defensible).
@@ -485,6 +508,8 @@ CONTEXT:
   "limitations_validity": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
   "defense_verdict": {{"status": "PASS or REVISE or FAIL", "overall_grade": 0-100, "chair_statement": "2-4 sentences on whether this passes a defense and why", "likely_committee_questions": ["A hard question the committee would ask", "..."]}}
 }}
+
+{SCORE_ANCHORS}
 
 Judge the work's actual soundness at genuine doctoral standards. In every assessment, concern, and statement, state issues plainly and specifically, grounded in the text -- do NOT inflate grades to be generous, and do NOT use hyperbole (e.g., "shocking", "unacceptable", "entirely unsuitable"). Be rigorous, fair, and constructive."""
 
@@ -592,7 +617,7 @@ CONTEXT:
 - KEY CLAIMS: the main empirical claims the conclusions rest on.
 - RQ RESOLUTION MAP: for EACH research question -- can the method AS EXECUTED actually answer it; what answer do the results give; and is that answer conclusive, suggestive, inconclusive, or unanswered?
 
-## STEP 2 -- JUDGE these seven dimensions (PASS 80-100 / WARN 60-79 / FAIL 0-59 / N/A)
+## STEP 2 -- JUDGE these eight dimensions (PASS 80-100 / WARN 60-79 / FAIL 0-59 / N/A)
 Use "N/A" (grade null) ONLY when a dimension genuinely does not apply to this study type (e.g. statistical soundness for a purely qualitative or theoretical work). When in doubt, grade it.
 
 1. **STATISTICAL SOUNDNESS** -- Are the statistical methods and tests APPROPRIATE for the data and the questions -- not merely present? Probe: is each test suited to the data type it is applied to; are claims of "significance" actually backed by suitable tests; are the analytical choices justified? A standard technique applied to the wrong kind of data is a deficiency even if it is reported cleanly.
@@ -600,8 +625,9 @@ Use "N/A" (grade null) ONLY when a dimension genuinely does not apply to this st
 3. **INTERNAL VALIDITY** -- Can the observed results be attributed to what the author says they show? Probe: train/test separation and data leakage (for ML), confounds, selection bias, overfitting, instrumentation error, and whether the analysis pipeline could have manufactured the result.
 4. **CONSTRUCT VALIDITY** -- Are the study's key constructs and variables clearly DEFINED and validly MEASURED? Probe: are the central concepts (e.g. the feature sets, categories, or measures the questions hinge on) explicitly defined and operationalized, or left vague? A study comparing X vs Y features must say precisely what makes something X or Y.
 5. **GENERALIZABILITY** -- Would the findings hold beyond this exact setup? Probe: single environment/machine/dataset dependence, artificial conditions versus the real setting the claims speak to, and whether the conclusions are scoped to what was actually tested. "It worked in my environment" is not evidence it works elsewhere unless argued.
-6. **NOVELTY VS PRIOR WORK** -- Is the contribution genuinely new relative to the literature the author cites (and the well-known state of the field)? Probe: whether the "findings" merely re-confirm established results; whether the author positions the claims against what is already known. Replication has value but must be claimed as replication, not novelty.
+6. **NOVELTY VS PRIOR WORK** -- Is the contribution genuinely new relative to the literature the author cites (and the well-known state of the field)? Assess novelty AS OF THE SUBMISSION DATE given in the context above -- what was known then is the baseline; work published after submission neither strengthens nor weakens the claim. Probe: whether the "findings" merely re-confirm established results; whether the author positions the claims against what is already known. Replication has value but must be claimed as replication, not novelty.
 7. **RESEARCH QUESTIONS ANSWERED** -- Does the method AS EXECUTED, with the results AS REPORTED, actually answer each research question -- and how conclusively? Probe your RQ resolution map: penalize questions the chosen method cannot answer as executed, answers asserted in the conclusions but not delivered by the results, and suggestive or inconclusive results presented as if conclusive. A question honestly reported as partially answered is better than one over-claimed.
+8. **FEASIBILITY & REPRODUCIBILITY** -- Is the method EXECUTABLE as described on the stated platform, APIs, tools, and data? Probe: steps the named platform or API cannot actually perform (access, permissions, rate limits, capabilities that did not exist at the submission date), data the author could not have obtained as described, resources the pipeline would require but never states, and whether a competent peer could re-run the pipeline from the text alone. Flag concretely WHICH step is infeasible and why; if you cannot verify a platform constraint, say so rather than guessing. Use N/A only for purely theoretical work with nothing to execute.
 
 ## STEP 3 -- OVERALL RIGOR CALL
 - A holistic verdict: is the methodological machinery of this dissertation sound? (SOUND / QUESTIONABLE / UNSOUND) with an overall grade (0-100).
@@ -624,8 +650,11 @@ Use "N/A" (grade null) ONLY when a dimension genuinely does not apply to this st
   "generalizability": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "...", "evidence": "..."}},
   "novelty": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "...", "evidence": "..."}},
   "rq_resolution": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "...", "evidence": "..."}},
+  "feasibility": {{"status": "PASS or WARN or FAIL or N/A", "grade": 0-100 or null, "assessment": "...", "concerns": ["..."], "action": "...", "evidence": "..."}},
   "rigor_verdict": {{"status": "SOUND or QUESTIONABLE or UNSOUND", "overall_grade": 0-100, "statement": "2-4 sentences on whether the methodology actually supports the claims", "methodologist_questions": ["A hard rigor question the candidate must answer", "..."]}}
 }}
+
+{SCORE_ANCHORS}
 
 Judge the work's actual soundness. State issues plainly and specifically, grounded in the text -- do NOT inflate grades to be generous, and do NOT use hyperbole. Be rigorous, fair, and constructive."""
 
@@ -732,7 +761,7 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
             print("  RESEARCH RIGOR (whole-document review)")
             print(f"{'-' * 70}")
             print("  Statistics | Sample | Internal validity | Constructs | "
-                  "Generalizability | Novelty")
+                  "Generalizability | Novelty | Feasibility")
             source_text = self._rigor_source_text()
             if source_text.strip():
                 rigor_results = self._llm_rigor_review(source_text)
@@ -921,7 +950,7 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
                 for q in questions[:6]:
                     print(f"    - {wrap_text(str(q), indent='      ')}")
 
-    # The seven scored dimensions of the whole-document research-rigor review.
+    # The eight scored dimensions of the whole-document research-rigor review.
     _RIGOR_HEADING = "Research Rigor"
     _RIGOR_ASPECTS = [
         ("statistical_soundness", "Statistical Soundness"),
@@ -931,6 +960,7 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
         ("generalizability", "Generalizability"),
         ("novelty", "Novelty vs Prior Work"),
         ("rq_resolution", "Research Questions Answered"),
+        ("feasibility", "Feasibility & Reproducibility"),
     ]
 
     def _emit_rigor_results(self, results: dict):
@@ -1002,8 +1032,8 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
                 details = {**(details or {}), "evidence": data["evidence"]}
             self.add_result(f"{self._RIGOR_HEADING}: {label}", status, assessment, details)
 
-        # Holistic soundness call: printed, not scored -- the six dimensions
-        # above already feed the deep bucket; this is the synthesis.
+        # Holistic soundness call: printed, not scored -- the dimensions above
+        # already feed the deep bucket; this is the synthesis.
         verdict = results.get("rigor_verdict")
         if isinstance(verdict, dict):
             vstatus = str(verdict.get("status", "UNKNOWN")).upper()

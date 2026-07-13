@@ -33,21 +33,46 @@ analysis is decided up front (pre-registration style).
 
 ## Scoring model
 
-Each check rolls up into one of three **independent buckets**, each with its own
-mean grade and pass/fail at **70**:
+Two aggregation schemes are implemented over the SAME raw per-check grades
+(`Config.aggregation`, `scripts/rescore.py -a`); the before/after comparison is
+itself a study finding (see `dev/aggregation_comparison.md`).
 
-- **compliance** — handbook per-subsection requirement checks
-- **quality** — grammar, citations, clarity, doctoral-quality, consistency,
-  formatting, paragraph structure
-- **deep** — committee review + defense-readiness (the "real scholarship" layer)
+**Aggregation A (baseline).** Each check rolls up into one of three
+**independent buckets** — **compliance** (handbook per-subsection requirements),
+**quality** (grammar, citations, clarity, doctoral-quality, consistency,
+formatting, paragraph structure), **deep** (committee review + defense-readiness
++ research rigor) — each with its own mean grade and pass/fail at **70**. The
+overall grade is their equal-weighted mean (⅓ each) and the verdict is a
+straight threshold on it (≥70 = PASS). Known failure mode: compliance measures
+handbook conformity, not quality (ρ≈0.3 with deep across the pilot corpus), and
+averaging lets template polish offset a broken methodological core — it inverted
+the pilot calibration pair.
 
-The **overall grade** is their equal-weighted mean (⅓ each); the **overall
-verdict is a straight threshold** on that aggregate (≥70 = PASS) — there is no
-critical-fail override, so one harsh finding can't fail the whole paper.
-Validation: all five held-out (committee-passed) dissertations correctly PASS
-under this scheme while the buckets still flag their weak areas. Section-length
-checks are advisory only (~11% of findings, and they average *higher* than
-content checks, so they don't distort the grade).
+**Aggregation B (current default).** Compliance is pulled out of the scalar and
+reported separately as **submission readiness %**. The deep checks are tagged by
+construct class and aggregated by what each class measures:
+
+| axis | checks | aggregate |
+|------|--------|-----------|
+| **soundness** | Methodological Soundness ×5, Internal/Construct/Statistical Validity, Evidence, RQs Answered, Sample Adequacy, Coherence, Limitations, Feasibility | mean of **worst 5** (a floor: one fatal flaw sinks a study) |
+| **significance** | Novelty, Contribution Significance, Research Gap, Contribution Fills Gap, Originality ×5 | mean of **top 3** (a peak: one real contribution suffices) |
+| **craft** | Scholarly Writing ×5, Command of Literature ×5, Technical Sophistication ×5, Intellectual Rigor ×5, Generalizability | plain mean |
+
+**Gates** on the worst single soundness check cap the composite (≤30 → cap 40 ·
+≤45 → 55 · ≤60 → 70). The **composite** — used only where one scalar is
+unavoidable — is `min(0.5·soundness + 0.3·significance + 0.2·craft, cap)`
+(placeholder weights, to be refit against ground-truth anchor ranks). Default
+reporting is the **three axes + readiness**, not the scalar. Verdict bands are
+non-overlapping: **FAIL < 60 · WARN 60–69 · PASS ≥ 70**. A **divergence flag**
+(“template-polished, substance-weak”) fires when compliance − deep ≥ 15.
+
+**N/A convention (state in methods):** checks returned without a grade — wholly
+inapplicable requirements (e.g. an unconducted pilot study, Artifact Value) and
+failed LLM calls — are excluded from **every** denominator: bucket means, axis
+aggregates, the soundness minimum, and pass rates.
+
+Section-length checks are advisory only (~11% of findings, and they average
+*higher* than content checks, so they don't distort the grade).
 
 ## Three layers
 

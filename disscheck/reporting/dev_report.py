@@ -61,6 +61,7 @@ _DIMENSIONS = {
     "Generalizability":             ("rigor", "is_generalizable"),
     "Novelty vs Prior Work":        ("rigor", "is_novel"),
     "Research Questions Answered":  ("rigor", "is_rqs_answered"),
+    "Feasibility & Reproducibility": ("rigor", "is_feasible"),
 }
 
 _ICON = {"PASS": "✅", "WARN": "⚠️", "FAIL": "❌", "N/A": "➖"}
@@ -177,6 +178,20 @@ def _scorecard_rows(result: EvaluationResult, check_results: List[CheckResult]) 
         add("bucket", "", b.capitalize(), f"is_{b}_pass",
             "" if g is None else g, bd.get("status", "N/A"))
 
+    # Aggregation B: the three construct axes plus submission readiness.
+    for a in ("soundness", "significance", "craft"):
+        ad = (result.axes or {}).get(a)
+        if not ad:
+            continue
+        g = ad.get("grade")
+        add("axis", "", a.capitalize(), f"is_{a}_pass",
+            "" if g is None else g, ad.get("status", "N/A"),
+            n=ad.get("n_checks", ""), worst=ad.get("basis", ""))
+    if result.submission_readiness is not None:
+        add("readiness", "", "Submission readiness", "is_submission_ready",
+            result.submission_readiness,
+            "PASS" if result.submission_readiness >= 70 else "FAIL")
+
     for ch in result.chapters:
         chapter = ch.title
         subs = compliance.get(chapter, {})
@@ -252,6 +267,25 @@ def _render_report(result: EvaluationResult, check_results: List[CheckResult]) -
             parts.append(f"{_icon(bd.get('status'))} **{b}** {g if g is not None else 'n/a'}"
                          f" ({bd.get('status')})")
         out.append("**Buckets:** " + " · ".join(parts) + "\n")
+
+    if result.axes:
+        parts = []
+        for a in ("soundness", "significance", "craft"):
+            ad = result.axes.get(a, {})
+            g = ad.get("grade")
+            parts.append(f"{_icon(ad.get('status'))} **{a}** {g if g is not None else 'n/a'}"
+                         f" ({ad.get('basis', '')})")
+        out.append("**Axes:** " + " · ".join(parts) + "\n")
+        extras = []
+        if result.submission_readiness is not None:
+            extras.append(f"**Submission readiness:** {result.submission_readiness}%")
+        if result.composite_cap is not None:
+            extras.append(f"**Gate:** composite capped at {result.composite_cap:.0f} "
+                          f"(worst soundness check {result.soundness_min:.0f})")
+        if result.divergence_flag:
+            extras.append(f"🚩 **{result.divergence_flag}**")
+        if extras:
+            out.append(" · ".join(extras) + "\n")
 
     # Dimension scores (aggregated across chapters)
     def dim_block(group):
