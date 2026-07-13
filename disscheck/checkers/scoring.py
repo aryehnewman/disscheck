@@ -74,7 +74,9 @@ _CRAFT_LABELS = {
     "Intellectual Rigor", "Generalizability",
 }
 
-# How many checks each floor/peak aggregate draws on.
+# How many checks each floor/peak aggregate draws on. Defaults; the floor size
+# and the gates are Config fields (soundness_worst_n / soundness_gates) so the
+# ground-truth refit can fit them instead of inheriting hand-picked values.
 SOUNDNESS_WORST_N = 5
 SIGNIFICANCE_TOP_N = 3
 
@@ -100,11 +102,12 @@ def construct_class_of(result: CheckResult) -> Optional[str]:
     return "craft"
 
 
-def soundness_cap(min_grade: Optional[float]) -> Optional[float]:
+def soundness_cap(min_grade: Optional[float],
+                  gates: Optional[tuple] = None) -> Optional[float]:
     """The composite cap implied by the worst single soundness check."""
     if min_grade is None:
         return None
-    for threshold, cap in SOUNDNESS_GATES:
+    for threshold, cap in (SOUNDNESS_GATES if gates is None else gates):
         if min_grade <= threshold:
             return float(cap)
     return None
@@ -219,6 +222,10 @@ class EvaluationResult:
     aggregation: str = ""                     # "A" or "B" (scheme that scored this)
     soundness_min: Optional[float] = None     # worst single soundness check
     composite_cap: Optional[float] = None     # cap applied by the soundness gates
+    # The composite BEFORE the gate cap. The gates quantize the corpus into
+    # tiers (a fitted, overfit-prone choice); the ungated value preserves the
+    # within-tier ordering for rank-based analyses and the anchor refit.
+    composite_uncapped: Optional[float] = None
     # Compliance reported on its own: it measures handbook conformity, not
     # quality, so it stays out of the composite scalar.
     submission_readiness: Optional[float] = None
@@ -294,7 +301,7 @@ class Scorer:
         compliance_rate = passed / total if total > 0 else 0.0
 
         axes: Dict[str, Dict] = {}
-        soundness_min = cap = None
+        soundness_min = cap = uncapped = None
         readiness = divergence = None
 
         if scheme == "A":
@@ -304,7 +311,7 @@ class Scorer:
             verdict = self._generate_verdict_a(buckets, overall)
         else:
             axes, soundness_min = self._build_axes()
-            overall, cap = self._composite(axes, buckets, soundness_min)
+            overall, cap, uncapped = self._composite(axes, buckets, soundness_min)
             readiness = buckets["compliance"]["grade"]
             divergence = self._divergence(buckets)
             verdict = self._generate_verdict_b(axes, overall, cap, soundness_min,
@@ -318,6 +325,7 @@ class Scorer:
             aggregation=scheme,
             soundness_min=soundness_min,
             composite_cap=cap,
+            composite_uncapped=uncapped,
             submission_readiness=readiness,
             divergence_flag=divergence or "",
             overall_grade=overall,
@@ -347,18 +355,20 @@ class Scorer:
                 continue                     # excluded from the denominator
             grouped[cls].append(float(grade))
 
+        worst_n = getattr(self.config, "soundness_worst_n", SOUNDNESS_WORST_N)
+
         def agg(cls: str, grades: List[float]) -> Optional[float]:
             if not grades:
                 return None
             if cls == "soundness":           # floor: mean of the worst N
-                use = sorted(grades)[:SOUNDNESS_WORST_N]
+                use = sorted(grades)[:worst_n]
             elif cls == "significance":      # peak: mean of the top N
                 use = sorted(grades, reverse=True)[:SIGNIFICANCE_TOP_N]
             else:                            # craft: plain mean
                 use = grades
             return round(sum(use) / len(use), 1)
 
-        basis = {"soundness": f"mean of worst {SOUNDNESS_WORST_N}",
+        basis = {"soundness": f"mean of worst {worst_n}",
                  "significance": f"mean of top {SIGNIFICANCE_TOP_N}",
                  "craft": "mean"}
         axes = {}
@@ -388,10 +398,12 @@ class Scorer:
             bucket_grades = [buckets[b]["grade"] for b in BUCKETS
                              if buckets[b]["grade"] is not None]
             composite = sum(bucket_grades) / len(bucket_grades) if bucket_grades else 0.0
-        cap = soundness_cap(soundness_min)
+        uncapped = round(composite, 1)
+        cap = soundness_cap(soundness_min,
+                            getattr(self.config, "soundness_gates", None))
         if cap is not None and composite > cap:
-            return round(cap, 1), cap
-        return round(composite, 1), cap
+            return round(cap, 1), cap, uncapped
+        return uncapped, cap, uncapped
 
     def _divergence(self, buckets: Dict[str, Dict]) -> Optional[str]:
         """Flag the template-polished profile: high handbook conformity over weak substance."""
@@ -613,8 +625,10 @@ def print_evaluation(result: EvaluationResult):
             print(f"  📋 Submission readiness: {result.submission_readiness:.1f}% "
                   f"(handbook conformity — reported separately, not in the composite)")
         if result.composite_cap is not None:
+            uncapped = (f" (uncapped {result.composite_uncapped:.1f})"
+                        if result.composite_uncapped is not None else "")
             print(f"  🚧 Composite capped at {result.composite_cap:.0f} — worst "
-                  f"soundness check is {result.soundness_min:.0f}/100")
+                  f"soundness check is {result.soundness_min:.0f}/100{uncapped}")
         if result.divergence_flag:
             print(f"  🚩 {result.divergence_flag}")
 

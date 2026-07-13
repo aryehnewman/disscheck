@@ -217,8 +217,19 @@ def test_soundness_gates_cap_composite():
     assert res.composite_cap == 40 and res.overall_grade == 40.0
     assert res.verdict.status == "FAIL"
     assert "soundness gate" in res.verdict.summary
+    # The ungated composite is preserved for rank analyses and the refit:
+    # .5*20 + .3*95 + .2*95 = 57.5.
+    assert res.composite_uncapped == 57.5
     res = Scorer(paper(65), config=Config()).compute()
     assert res.composite_cap is None and res.overall_grade > 70
+    assert res.composite_uncapped == res.overall_grade
+
+    # The floor parameters are config, not constants: gates can be disabled
+    # and the floor size changed without touching the module.
+    res = Scorer(paper(20), config=Config(soundness_gates=())).compute()
+    assert res.composite_cap is None and res.overall_grade == 57.5
+    res = Scorer(paper(20), config=Config(soundness_worst_n=1)).compute()
+    assert res.axes["soundness"]["basis"] == "mean of worst 1"
 
 
 def test_verdict_bands_non_overlapping():
