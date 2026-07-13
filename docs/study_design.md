@@ -54,9 +54,21 @@ construct class and aggregated by what each class measures:
 
 | axis | checks | aggregate |
 |------|--------|-----------|
-| **soundness** | Methodological Soundness ×5, Internal/Construct/Statistical Validity, Evidence, RQs Answered, Sample Adequacy, Coherence, Limitations, Feasibility | mean of **worst 5** (a floor: one fatal flaw sinks a study) |
+| **soundness** | Methodological Soundness ×5, Internal/Construct/Statistical Validity, Evidence, RQs Answered, Sample Adequacy, Coherence, Limitations, Feasibility, Object of Study, Field Alignment | mean of **worst 5** (a floor: one fatal flaw sinks a study) |
 | **significance** | Novelty, Contribution Significance, Research Gap, Contribution Fills Gap, Originality ×5 | mean of **top 3** (a peak: one real contribution suffices) |
-| **craft** | Scholarly Writing ×5, Command of Literature ×5, Technical Sophistication ×5, Intellectual Rigor ×5, Generalizability | plain mean |
+| **craft** | Scholarly Writing ×5, Command of Literature ×5, Technical Sophistication ×5, Intellectual Rigor ×5, Generalizability, Focus & Relevance | plain mean |
+
+Human-review-derived checks (added from the candidate's own paper critiques, so
+the tool grades what the human rater grades — construct alignment for the QWK
+analysis): **Object of Study** ("what exactly is being studied?" — soundness),
+**Field Alignment** (core contribution within the program's field — soundness),
+**Focus & Relevance** (share of content that bears on the RQs — craft),
+**Terminological Precision** (standard terms; no undefined metrics like "86%
+predictability" — quality bucket). The defense verdict also emits a non-scored
+**publishable-merit** litmus (yes/borderline/no), adjudicated for real by the
+GroundTruth downstream-outcome columns. The gap/novelty prompts now probe
+ADJACENT DISCIPLINES: a gap in the author's bibliography is not a gap in the
+literature.
 
 **Gates** on the worst single soundness check cap the composite (≤30 → cap 40 ·
 ≤45 → 55 · ≤60 → 70). The **composite** — used only where one scalar is

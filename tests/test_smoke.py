@@ -261,6 +261,61 @@ def test_feasibility_dimension_is_soundness_class():
     assert bucket_for(category) == "deep"
 
 
+def test_feedback_derived_checks_classify_correctly():
+    # Checks derived from the human reviewer's critiques: unclear object of
+    # study and off-field work are floor failures (soundness); padding is an
+    # execution flaw (craft); imprecise terminology is a writing-mechanics
+    # aspect (quality bucket, NOT deep).
+    from disscheck.checkers.scoring import construct_class_of, bucket_of
+    from disscheck.reporting.review_workbook import classify, bucket_for
+    from disscheck.reporting.dev_report import _DIMENSIONS
+
+    cases = [
+        ("Defense Readiness: Object of Study", "deep", "soundness", "Object of study"),
+        ("Defense Readiness: Field Alignment", "deep", "soundness", "Field fit"),
+        ("Defense Readiness: Focus & Relevance", "deep", "craft", "Relevance"),
+        ("Chapter 2: Review: Terminological Precision", "quality", None, "Terminology"),
+    ]
+    for rule, bucket, cls, wb_category in cases:
+        r = CheckResult(rule, Status.FAIL, "", "Quality", {"grade": 40})
+        assert bucket_of(r) == bucket, rule
+        assert construct_class_of(r) == cls, rule
+        category, location, _ = classify("Quality", rule)
+        assert category == wb_category, rule
+        assert bucket_for(category) == bucket, rule
+        if bucket == "deep":
+            assert location == "Whole document", rule
+    for label in ("Object of Study", "Field Alignment", "Focus & Relevance",
+                  "Terminological Precision"):
+        assert label in _DIMENSIONS, label
+
+    # A single fatal Field Alignment (off-field study) drags the floor and gates
+    # the composite, exactly like any other broken soundness check.
+    results = [
+        CheckResult("Defense Readiness: Field Alignment", Status.FAIL,
+                    "Ecological risk modeling, not cybersecurity.",
+                    "Quality", {"grade": 25}),
+        CheckResult("Defense Readiness: Research Gap", Status.PASS, "",
+                    "Quality", {"grade": 90}),
+        CheckResult("Chapter 1: Intro: Scholarly Writing", Status.PASS, "",
+                    "Quality", {"grade": 90}),
+    ]
+    res = Scorer(results, config=Config()).compute()
+    assert res.soundness_min == 25.0 and res.composite_cap == 40
+    assert res.overall_grade == 40.0
+
+
+def test_quality_pass_emits_terminology_aspect():
+    # The quality pass must request and emit the Terminological Precision
+    # aspect so it lands in the ratings and the quality bucket.
+    from disscheck.checkers.quality import GeneralQualityChecker
+    keys = [k for k, _, _ in GeneralQualityChecker._QUALITY_ASPECTS]
+    labels = [l for _, l, _ in GeneralQualityChecker._QUALITY_ASPECTS]
+    assert "terminology" in keys and "Terminological Precision" in labels
+    defense_keys = [k for k, _ in GeneralQualityChecker._DEFENSE_ASPECTS]
+    assert {"object_of_study", "focus_relevance", "field_alignment"} <= set(defense_keys)
+
+
 def test_deep_dimensions_are_weighted():
     # Core-soundness questions must count for more than peripheral ones: a
     # paper can't offset a failed statistical core with polished prose.

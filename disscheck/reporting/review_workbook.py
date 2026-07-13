@@ -51,23 +51,29 @@ _CATEGORY = {
     "Novelty vs Prior Work":      "Novelty",
     "Research Questions Answered": "RQ answers",
     "Feasibility & Reproducibility": "Feasibility",
+    "Terminological Precision":   "Terminology",
+    "Object of Study":            "Object of study",
+    "Focus & Relevance":          "Relevance",
+    "Field Alignment":            "Field fit",
 }
 # Whole-document dimensions (judged once, not per chapter): the
 # defense-readiness and research-rigor reviews.
 _WHOLE_DOC = {"Research Gap", "Contribution Fills Gap", "Contribution Significance",
               "Coherence (Golden Thread)", "Claims Supported by Evidence",
-              "Limitations & Validity",
+              "Limitations & Validity", "Object of Study", "Focus & Relevance",
+              "Field Alignment",
               "Statistical Soundness", "Sample Adequacy", "Internal Validity",
               "Construct Validity", "Generalizability", "Novelty vs Prior Work",
               "Research Questions Answered", "Feasibility & Reproducibility"}
 
 # Stable column ordering for sorting rows within a tab.
-_ORDER = ["Compliance", "Grammar", "Citations", "Clarity", "Structure",
-          "Formatting", "Consistency", "Doctoral quality",
+_ORDER = ["Compliance", "Grammar", "Citations", "Clarity", "Terminology",
+          "Structure", "Formatting", "Consistency", "Doctoral quality",
           "Scientific contribution", "Methodology", "Literature command",
           "Intellectual rigor", "Scholarly writing", "Technical depth",
           "Research gap", "Contribution vs RQ", "Significance",
           "Coherence", "Evidence", "Limitations",
+          "Object of study", "Relevance", "Field fit",
           "Statistical soundness", "Sample adequacy", "Internal validity",
           "Construct validity", "Generalizability", "Novelty", "RQ answers",
           "Feasibility"]
@@ -82,7 +88,7 @@ COLUMNS = TOOL_COLUMNS + RATER_COLUMNS
 # Human categories that roll up into the "quality" bucket; every non-Compliance
 # category that isn't one of these is "deep" (committee review + defense readiness).
 _QUALITY_CATS = {"Grammar", "Citations", "Clarity", "Doctoral quality",
-                 "Consistency", "Formatting", "Structure"}
+                 "Consistency", "Formatting", "Structure", "Terminology"}
 
 _COMPLIANCE_RULE = re.compile(r"^Ch(?:apter)?\s*(\d+):\s*(.*)$")
 _VERDICT_FILL = {"PASS": "C6EFCE", "WARN": "FFEB9C", "FAIL": "FFC7CE"}

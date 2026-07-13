@@ -34,6 +34,7 @@ BUCKETS = ("compliance", "quality", "deep")
 _QUALITY_LABELS = {
     "Grammar", "Missing Citations", "Clarity", "Dissertation Quality",
     "Contradictions", "Style / Formatting", "Paragraph Structure",
+    "Terminological Precision",
 }
 
 
@@ -64,6 +65,10 @@ _SOUNDNESS_LABELS = {
     "Research Questions Answered", "Sample Adequacy",
     "Coherence (Golden Thread)", "Limitations & Validity",
     "Feasibility & Reproducibility",
+    # It must be unambiguous WHAT is being studied, and the study must belong
+    # to the candidate's field. Both are floor-type failures: no amount of
+    # polish rescues a dissertation whose object is unclear or off-field.
+    "Object of Study", "Field Alignment",
 }
 _SIGNIFICANCE_LABELS = {
     "Novelty vs Prior Work", "Contribution Significance", "Research Gap",
@@ -72,6 +77,9 @@ _SIGNIFICANCE_LABELS = {
 _CRAFT_LABELS = {
     "Scholarly Writing", "Command of Literature", "Technical Sophistication",
     "Intellectual Rigor", "Generalizability",
+    # Padding -- content that does not bear on the research questions -- is an
+    # execution flaw, not a validity flaw: it dilutes but does not invalidate.
+    "Focus & Relevance",
 }
 
 # How many checks each floor/peak aggregate draws on.

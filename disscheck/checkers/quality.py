@@ -249,6 +249,16 @@ CONTEXT:
    - PASS if paragraphs are well-structured with appropriate length variety
    - FAIL if there are many overly short or excessively long paragraphs
 
+8. **Terminological Precision**: Are technical terms and quantities used precisely, the way
+   the field uses them?
+   - Flag non-standard or redundant coinages where a standard term exists, invented
+     compound terms, and jargon deployed for its own sake.
+   - Flag METRICS AND NUMBERS WITH NO REFERENT: a figure like "86% predictability" is
+     meaningless unless the text says predictability OF WHAT, measured HOW. Every reported
+     quantity needs a defined metric and a measurement procedure it traces to.
+   - PASS if terms are standard and every quantity has a defined referent.
+   - FAIL if imprecise or invented terminology recurs, or key claims rest on undefined metrics.
+
 ## RESPOND WITH ONLY THIS JSON FORMAT:
 (each "evidence" is a SHORT verbatim quote, at most 25 words, from the content above
 that the judgment rests on -- or "absent: <where you looked>" when judging a gap)
@@ -259,7 +269,8 @@ that the judgment rests on -- or "absent: <where you looked>" when judging a gap
   "quality": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
   "contradictions": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "found": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
   "apa7": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
-  "paragraph_structure": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty", "evidence": "..."}}
+  "paragraph_structure": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "terminology": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "issues": ["..."], "summary": "Brief explanation", "action": "Action if WARN/FAIL, else empty", "evidence": "..."}}
 }}
 
 {SCORE_ANCHORS}
@@ -482,15 +493,19 @@ CONTEXT:
 
 ## STEP 2 -- JUDGE these six dimensions (PASS 80-100 / WARN 60-79 / FAIL 0-59)
 
-1. **RESEARCH GAP** -- Is the gap identified clearly and specifically, and positioned against existing literature? A vague "little research exists on X" is NOT enough. Judge the gap against the literature AS OF THE SUBMISSION DATE given in the context above, not against work published since.
+1. **RESEARCH GAP** -- Is the gap identified clearly and specifically, and positioned against existing literature? A vague "little research exists on X" is NOT enough. Judge the gap against the literature AS OF THE SUBMISSION DATE given in the context above, not against work published since. A gap is not real merely because the AUTHOR'S bibliography omits it: consider whether ADJACENT DISCIPLINES (statistics, operations research, actuarial/risk modeling, economics, engineering, etc.) have well-established work on the same problem under different vocabulary -- if the candidate's "gap" is routine practice in a neighboring field they failed to review, say so and name that line of work.
 2. **CONTRIBUTION FILLS THE GAP** -- Do the stated contributions and findings actually answer the research questions and close that gap? There should be a contribution for every question, and every contribution should trace back to a question and to evidence. Penalize unanswered questions, contributions that drifted from the questions, and contributions asserted but not evidenced.
 3. **SIGNIFICANCE** -- Does filling this gap matter? Would answering these questions meaningfully advance theory, practice, or the field? Is the contribution non-trivial and doctoral in ambition? Assess significance as of the SUBMISSION DATE: what the field knew then is the baseline, and later developments neither add to nor subtract from it.
 4. **COHERENCE (GOLDEN THREAD)** -- Do problem -> research questions -> method -> results -> discussion -> contribution connect into one line of argument? Is the methodology appropriate for answering the questions, and do the results actually address them?
-5. **CLAIMS SUPPORTED BY EVIDENCE** -- Are the conclusions backed by the results as presented, without over-claiming or generalizing past the data/scope?
+5. **CLAIMS SUPPORTED BY EVIDENCE** -- Are the conclusions backed by the results as presented, without over-claiming or generalizing past the data/scope? QUOTE the specific statements that are not defensible as written, if any -- name the claim, not just the tendency.
 6. **LIMITATIONS & VALIDITY** -- Does the study's validity SURVIVE its own limitations? Score the RESIDUAL validity of the findings once the stated limitations and any unstated threats are taken into account -- NOT the candor of the disclosure. Honestly confessing a flaw earns no points: a study whose stated limitations undermine its core claims scores LOW here even if the limitations section is thorough and frank; a study whose limitations are real but peripheral to the claims scores high.
+7. **OBJECT OF STUDY** -- Is it unambiguous WHAT is being studied? After reading the opening chapter a reader should be able to state, in one sentence: the phenomenon under study, the population or unit of analysis, and the variables or constructs examined. Write that one-sentence statement yourself in the assessment; if you cannot -- because the object shifts between sections, is never operationalized, or is buried under motivation -- score this LOW and say what is missing.
+8. **FOCUS & RELEVANCE** -- How much of the document actually bears on the research questions? Estimate the share of material (especially in the literature review and background) that does NOT advance the study -- topics reviewed at length that no research question, method choice, or interpretation ever uses. Name the padded sections concretely. A document that is mostly filler around a thin core scores LOW even if each padded section is competently written.
+9. **FIELD ALIGNMENT** -- Is the core contribution actually within {field}, including its genuine interdisciplinary edges? Identify which discipline the research question and method really belong to. Score LOW only when the core contribution belongs to another discipline entirely and the connection to {field} is nominal (e.g., a generic risk-modeling or forecasting study relabeled with the field's vocabulary); do not penalize genuinely interdisciplinary work whose question is native to {field}.
 
 ## STEP 3 -- OVERALL DEFENSE CALL
 - Give a holistic verdict on the work's actual soundness: is it genuinely defensible as-is? (PASS = sound and defensible now / REVISE = defensible after revisions / FAIL = not defensible).
+- PUBLISHABLE MERIT (a litmus, separate from the verdict): could a condensed version of this work plausibly survive peer review at a reputable venue in {field}? This asks whether the dissertation is evidence the candidate can do publishable research -- answer yes / borderline / no with a one-sentence rationale. Do NOT let this call change the dimension grades above.
 - List the toughest questions this committee would likely ask at the defense -- the ones the candidate must be ready for.
 
 ## RESPOND WITH THIS JSON ONLY:
@@ -506,7 +521,10 @@ CONTEXT:
   "coherence": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
   "evidence_support": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
   "limitations_validity": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "...", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
-  "defense_verdict": {{"status": "PASS or REVISE or FAIL", "overall_grade": 0-100, "chair_statement": "2-4 sentences on whether this passes a defense and why", "likely_committee_questions": ["A hard question the committee would ask", "..."]}}
+  "object_of_study": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "One sentence stating what is being studied, then the judgment", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "focus_relevance": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "Include your estimated share of material that does not bear on the RQs", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "field_alignment": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "Name the discipline the core contribution belongs to", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "defense_verdict": {{"status": "PASS or REVISE or FAIL", "overall_grade": 0-100, "chair_statement": "2-4 sentences on whether this passes a defense and why", "publishable_merit": {{"call": "yes or borderline or no", "rationale": "one sentence"}}, "likely_committee_questions": ["A hard question the committee would ask", "..."]}}
 }}
 
 {SCORE_ANCHORS}
@@ -625,7 +643,7 @@ Use "N/A" (grade null) ONLY when a dimension genuinely does not apply to this st
 3. **INTERNAL VALIDITY** -- Can the observed results be attributed to what the author says they show? Probe: train/test separation and data leakage (for ML), confounds, selection bias, overfitting, instrumentation error, and whether the analysis pipeline could have manufactured the result.
 4. **CONSTRUCT VALIDITY** -- Are the study's key constructs and variables clearly DEFINED and validly MEASURED? Probe: are the central concepts (e.g. the feature sets, categories, or measures the questions hinge on) explicitly defined and operationalized, or left vague? A study comparing X vs Y features must say precisely what makes something X or Y.
 5. **GENERALIZABILITY** -- Would the findings hold beyond this exact setup? Probe: single environment/machine/dataset dependence, artificial conditions versus the real setting the claims speak to, and whether the conclusions are scoped to what was actually tested. "It worked in my environment" is not evidence it works elsewhere unless argued.
-6. **NOVELTY VS PRIOR WORK** -- Is the contribution genuinely new relative to the literature the author cites (and the well-known state of the field)? Assess novelty AS OF THE SUBMISSION DATE given in the context above -- what was known then is the baseline; work published after submission neither strengthens nor weakens the claim. Probe: whether the "findings" merely re-confirm established results; whether the author positions the claims against what is already known. Replication has value but must be claimed as replication, not novelty.
+6. **NOVELTY VS PRIOR WORK** -- Is the contribution genuinely new relative to the literature the author cites (and the well-known state of the field)? Assess novelty AS OF THE SUBMISSION DATE given in the context above -- what was known then is the baseline; work published after submission neither strengthens nor weakens the claim. Probe: whether the "findings" merely re-confirm established results; whether the author positions the claims against what is already known; and whether ADJACENT DISCIPLINES (statistics, operations research, actuarial/risk modeling, economics, engineering) already do this routinely under different vocabulary -- an author's thin bibliography does not make routine cross-disciplinary practice novel. Replication has value but must be claimed as replication, not novelty.
 7. **RESEARCH QUESTIONS ANSWERED** -- Does the method AS EXECUTED, with the results AS REPORTED, actually answer each research question -- and how conclusively? Probe your RQ resolution map: penalize questions the chosen method cannot answer as executed, answers asserted in the conclusions but not delivered by the results, and suggestive or inconclusive results presented as if conclusive. A question honestly reported as partially answered is better than one over-claimed.
 8. **FEASIBILITY & REPRODUCIBILITY** -- Is the method EXECUTABLE as described on the stated platform, APIs, tools, and data? Probe: steps the named platform or API cannot actually perform (access, permissions, rate limits, capabilities that did not exist at the submission date), data the author could not have obtained as described, resources the pipeline would require but never states, and whether a competent peer could re-run the pipeline from the text alone. Flag concretely WHICH step is infeasible and why; if you cannot verify a platform constraint, say so rather than guessing. Use N/A only for purely theoretical work with nothing to execute.
 
@@ -684,7 +702,7 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
     def run_all_checks(self, chapters: list = None):
         print("\n" + "=" * 70)
         print("GENERAL QUALITY ANALYSIS")
-        print("Grammar | Citations | Clarity | Quality | Contradictions | Style | Paragraphs")
+        print("Grammar | Citations | Clarity | Quality | Contradictions | Style | Paragraphs | Terminology")
         print("=" * 70)
         print(f"\nDocument: {self.pdf_path.name}")
         print(f"Date: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
@@ -714,7 +732,7 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
 
             word_count = count_words(chapter_content)
             print(f"  {word_count} words (~{word_count / self.config.words_per_page:.1f} pages)")
-            print("  Analyzing quality (7 checks)...")
+            print("  Analyzing quality (8 checks)...")
 
             quality_results = self._llm_quality_check(chapter_name, chapter_content)
             if quality_results:
@@ -740,7 +758,7 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
             print("  DEFENSE READINESS (whole-document review)")
             print(f"{'-' * 70}")
             print("  Gap | Contribution answers the questions | Significance | "
-                  "Coherence | Evidence | Limitations")
+                  "Coherence | Evidence | Limitations | Object | Relevance | Field")
             source_text = self._defense_source_text()
             if source_text.strip():
                 defense_results = self._llm_defense_review(source_text)
@@ -785,6 +803,7 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
         ("contradictions", "Contradictions", "found"),
         ("apa7", "Style / Formatting", "issues"),
         ("paragraph_structure", "Paragraph Structure", "issues"),
+        ("terminology", "Terminological Precision", "issues"),
     ]
 
     def _emit_quality_results(self, chapter_name: str, quality_results: dict):
@@ -871,6 +890,9 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
         ("coherence", "Coherence (Golden Thread)"),
         ("evidence_support", "Claims Supported by Evidence"),
         ("limitations_validity", "Limitations & Validity"),
+        ("object_of_study", "Object of Study"),
+        ("focus_relevance", "Focus & Relevance"),
+        ("field_alignment", "Field Alignment"),
     ]
 
     def _emit_defense_results(self, results: dict):
@@ -944,6 +966,16 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
             grade_str = f" [{vgrade}]" if vgrade is not None else ""
             print(f"\n  🎓 DEFENSE VERDICT:{grade_str} {vstatus}")
             print(f"      > {wrap_text(str(statement), indent='        ')}")
+            # Publishable-merit litmus: printed, never scored -- it is the
+            # external "could this survive peer review?" signal, adjudicated
+            # for real by the GroundTruth downstream-outcome columns.
+            merit = verdict.get("publishable_merit")
+            if isinstance(merit, dict) and merit.get("call"):
+                mi = {"yes": "✅", "borderline": "⚠️", "no": "❌"}
+                call = str(merit["call"]).lower()
+                print(f"\n  📄 PUBLISHABLE MERIT: {mi.get(call, '•')} {call.upper()}")
+                if merit.get("rationale"):
+                    print(f"      > {wrap_text(str(merit['rationale']), indent='        ')}")
             questions = verdict.get("likely_committee_questions") or []
             if questions:
                 print("\n  Likely committee questions to prepare for:")

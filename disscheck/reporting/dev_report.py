@@ -40,6 +40,7 @@ _DIMENSIONS = {
     "Contradictions":             ("quality",   "is_consistent"),
     "Style / Formatting":         ("quality",   "is_apa_compliant"),
     "Paragraph Structure":        ("quality",   "is_structured"),
+    "Terminological Precision":   ("quality",   "is_precise"),
     "Originality & Contribution": ("committee", "is_original"),
     "Methodological Soundness":   ("committee", "is_sound"),
     "Command of Literature":      ("committee", "is_grounded"),
@@ -53,6 +54,9 @@ _DIMENSIONS = {
     "Coherence (Golden Thread)":    ("defense", "is_coherent"),
     "Claims Supported by Evidence": ("defense", "is_evidence_based"),
     "Limitations & Validity":       ("defense", "is_limitations_addressed"),
+    "Object of Study":              ("defense", "is_object_clear"),
+    "Focus & Relevance":            ("defense", "is_focused"),
+    "Field Alignment":              ("defense", "is_in_field"),
     # Whole-document research-rigor review.
     "Statistical Soundness":        ("rigor", "is_statistically_sound"),
     "Sample Adequacy":              ("rigor", "is_sample_adequate"),
