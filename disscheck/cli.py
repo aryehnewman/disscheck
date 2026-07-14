@@ -113,7 +113,13 @@ def main(argv=None):
     # Report.
     if args.quiet:
         print(f"\n{'=' * 50}")
-        print(f"Score: {result.overall_grade:.1f}/100")
+        if result.scores:
+            for name in ("compliance", "quality", "deep"):
+                s = result.scores.get(name, {})
+                if s.get("grade") is not None:
+                    print(f"{name.capitalize()}: {s['grade']:.1f}/100 ({s['status']})")
+        else:
+            print(f"Score: {result.overall_grade:.1f}/100")
         print(f"Compliance: {result.overall_compliance_rate:.0%}")
         print(f"Requirements: {result.requirements_source}")
         if result.verdict:

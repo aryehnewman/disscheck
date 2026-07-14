@@ -182,7 +182,17 @@ def _scorecard_rows(result: EvaluationResult, check_results: List[CheckResult]) 
         add("bucket", "", b.capitalize(), f"is_{b}_pass",
             "" if g is None else g, bd.get("status", "N/A"))
 
-    # Aggregation B: the three construct axes plus submission readiness.
+    # Aggregation B: the three reported scores (banded), then the construct
+    # axes inside deep, then submission readiness.
+    for name in ("compliance", "quality", "deep"):
+        sd = (result.scores or {}).get(name)
+        if not sd:
+            continue
+        g = sd.get("grade")
+        add("score", "", f"{name.capitalize()} score", f"is_{name}_score_pass",
+            "" if g is None else g, sd.get("status", "N/A"),
+            n=sd.get("n_checks", ""))
+
     for a in ("soundness", "significance", "craft"):
         ad = (result.axes or {}).get(a)
         if not ad:
@@ -244,9 +254,18 @@ def _render_report(result: EvaluationResult, check_results: List[CheckResult]) -
 
     vstatus = result.verdict.status if result.verdict else ""
     v_icon = _icon("WARN" if vstatus == "REVISE" else vstatus)
-    out.append(f"**Overall grade:** {result.overall_grade}/100 · "
-               f"**Compliance:** {result.overall_compliance_rate:.0%} · "
-               f"**Verdict:** {v_icon} {vstatus}")
+    if result.scores:
+        triplet = " · ".join(
+            f"**{n}** {result.scores[n]['grade']} ({_icon(result.scores[n]['status'])} "
+            f"{result.scores[n]['status']})"
+            for n in ("compliance", "quality", "deep")
+            if result.scores.get(n, {}).get("grade") is not None)
+        out.append(f"**Scores:** {triplet} · "
+                   f"**Compliance rate:** {result.overall_compliance_rate:.0%}")
+    else:
+        out.append(f"**Overall grade:** {result.overall_grade}/100 · "
+                   f"**Compliance:** {result.overall_compliance_rate:.0%} · "
+                   f"**Verdict:** {v_icon} {vstatus}")
     if result.verdict and result.verdict.summary:
         out.append(f"\n> {result.verdict.summary}")
     out.append("")

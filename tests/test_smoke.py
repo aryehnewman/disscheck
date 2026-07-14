@@ -143,15 +143,22 @@ def test_bucket_scoring():
     low = [CheckResult("Ch1: A - x", Status.FAIL, "", "Chapter 1", {"grade": 50})]
     assert Scorer(low, config=Config(aggregation="A")).compute().verdict.status == "FAIL"
 
-    # Aggregation B (default): composite over the axes that ran -- significance
-    # (Research Gap 90) and craft (Technical Sophistication 75), weights
-    # renormalized: (.3*90 + .2*75)/.5 = 84. Compliance stays out of the scalar.
+    # Aggregation B (default): the paper gets THREE scores, no roll-up.
+    # deep = composite over the axes that ran -- significance (Research Gap 90)
+    # and craft (Technical Sophistication 75), weights renormalized:
+    # (.3*90 + .2*75)/.5 = 84. Compliance and quality stand on their own.
     res_b = Scorer(results, config=Config()).compute()
     assert res_b.aggregation == "B"
     assert res_b.axes["significance"]["grade"] == 90.0
     assert res_b.axes["craft"]["grade"] == 75.0
     assert res_b.axes["soundness"]["grade"] is None       # no soundness checks ran
-    assert res_b.overall_grade == 84.0 and res_b.verdict.status == "PASS"
+    assert res_b.scores["compliance"] == {"grade": 65.0, "status": "WARN", "n_checks": 2}
+    assert res_b.scores["quality"] == {"grade": 80.0, "status": "PASS", "n_checks": 1}
+    assert res_b.scores["deep"] == {"grade": 84.0, "status": "PASS", "n_checks": 2}
+    # verdict.status is only the exit-code roll-up: worst band of the three.
+    assert res_b.verdict.status == "WARN"
+    assert "compliance 65 (WARN)" in res_b.verdict.summary
+    assert res_b.overall_grade == 84.0                    # legacy scalar = deep score
     assert res_b.submission_readiness == 65.0             # = compliance bucket grade
 
 
@@ -317,6 +324,47 @@ def test_feedback_derived_checks_classify_correctly():
     assert res.soundness_min == 25.0 and res.composite_cap is None
     assert res.overall_grade == 57.5                     # .5*25 + .3*90 + .2*90
     assert res.verdict.status == "FAIL"
+
+
+def test_severity_mapping_and_prompt():
+    # Severity -> grade is a fixed, transparent table (the only tunable
+    # numbers), and the classifier prompt must never leak the original grade.
+    from disscheck.checkers.severity import (
+        SEVERITY_GRADES, SEVERITY_LEVELS, mapped_grade, classification_prompt,
+    )
+    assert set(SEVERITY_LEVELS) == set(SEVERITY_GRADES)
+    assert SEVERITY_GRADES["fatal"] < 60 <= SEVERITY_GRADES["minor"] < 70
+    assert SEVERITY_GRADES["none"] >= 80 > SEVERITY_GRADES["minor"]
+    assert mapped_grade("fatal") == SEVERITY_GRADES["fatal"]
+    assert mapped_grade(None) is None and mapped_grade("bogus") is None
+
+    prompt = classification_prompt([
+        {"id": "a1", "check": "Internal Validity", "text": "No control group."}])
+    assert "a1" in prompt and "No control group." in prompt
+    assert "fatal" in prompt and "cosmetic" in prompt
+    assert "grade" not in prompt.lower()      # classifier never sees numbers
+
+
+def test_severity_regrade_produces_three_scores(tmp_path):
+    # End-to-end without an LLM: mapped grades flow through the Scorer into
+    # the three reported scores.
+    from disscheck.checkers.severity import mapped_grade
+    results = [
+        CheckResult("Ch1: A - x", Status.PASS, "", "Chapter 1",
+                    {"grade": mapped_grade("none")}),
+        CheckResult("Chapter 1: Intro: Grammar", Status.WARNING, "", "Quality",
+                    {"grade": mapped_grade("minor")}),
+        CheckResult("Research Rigor: Internal Validity", Status.FAIL, "", "Quality",
+                    {"grade": mapped_grade("fatal")}),
+        CheckResult("Defense Readiness: Research Gap", Status.PASS, "", "Quality",
+                    {"grade": mapped_grade("none")}),
+    ]
+    res = Scorer(results, config=Config()).compute()
+    s = res.scores
+    assert s["compliance"]["status"] == "PASS"            # 95
+    assert s["quality"]["status"] == "WARN"               # 65
+    assert s["deep"]["status"] == "FAIL"                  # .5*15+.3*95 renorm = 45
+    assert s["deep"]["grade"] == 45.0
 
 
 def test_quality_pass_emits_terminology_aspect():
@@ -487,7 +535,8 @@ def test_dev_artifacts_export(tmp_path):
     assert any(r[7] == "TRUE" for r in body)
 
     text = report.read_text(encoding="utf-8")
-    assert "# sample_draft" in text and "Verdict" in text
+    # Scheme B reports three scores, not a single verdict headline.
+    assert "# sample_draft" in text and "**Scores:**" in text
     # All checks must be shown -- passes included -- so recall is auditable.
     assert "✅" in text and "❌" in text
 

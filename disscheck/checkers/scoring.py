@@ -238,6 +238,13 @@ class EvaluationResult:
     # tiers (a fitted, overfit-prone choice); the ungated value preserves the
     # within-tier ordering for rank-based analyses and the anchor refit.
     composite_uncapped: Optional[float] = None
+    # THE result under scheme B: three independent scores -- compliance,
+    # quality, deep -- each {grade, status (FAIL/WARN/PASS band), n_checks}.
+    # There is deliberately NO single roll-up score: a paper passes or fails
+    # each bucket on its own. deep's grade is the axis composite
+    # (soundness/significance/craft); compliance and quality are their
+    # buckets' weighted means.
+    scores: Dict[str, Dict] = field(default_factory=dict)
     # Compliance reported on its own: it measures handbook conformity, not
     # quality, so it stays out of the composite scalar.
     submission_readiness: Optional[float] = None
@@ -313,6 +320,7 @@ class Scorer:
         compliance_rate = passed / total if total > 0 else 0.0
 
         axes: Dict[str, Dict] = {}
+        scores: Dict[str, Dict] = {}
         soundness_min = cap = uncapped = None
         readiness = divergence = None
 
@@ -323,11 +331,15 @@ class Scorer:
             verdict = self._generate_verdict_a(buckets, overall)
         else:
             axes, soundness_min = self._build_axes()
-            overall, cap, uncapped = self._composite(axes, buckets, soundness_min)
+            deep_score, cap, uncapped = self._composite(axes, buckets, soundness_min)
+            scores = self._build_scores(buckets, deep_score)
             readiness = buckets["compliance"]["grade"]
             divergence = self._divergence(buckets)
-            verdict = self._generate_verdict_b(axes, overall, cap, soundness_min,
-                                               readiness, divergence)
+            # overall_grade is kept ONLY as a legacy scalar (= the deep score);
+            # the reported result is the three scores.
+            overall = deep_score
+            verdict = self._generate_verdict_b(scores, axes, cap, soundness_min,
+                                               divergence)
 
         return EvaluationResult(
             chapters=chapters,
@@ -338,6 +350,7 @@ class Scorer:
             soundness_min=soundness_min,
             composite_cap=cap,
             composite_uncapped=uncapped,
+            scores=scores,
             submission_readiness=readiness,
             divergence_flag=divergence or "",
             overall_grade=overall,
@@ -552,28 +565,53 @@ class Scorer:
                        priority_actions=self._priority_actions(),
                        strengths=self._strengths())
 
-    def _generate_verdict_b(self, axes: Dict[str, Dict], composite: float,
+    def _build_scores(self, buckets: Dict[str, Dict],
+                      deep_score: Optional[float]) -> Dict[str, Dict]:
+        """The three reported scores: compliance / quality / deep, each banded
+        on its own. deep's grade is the axis composite; compliance and quality
+        are their buckets' weighted means. No single roll-up is computed."""
+        scores: Dict[str, Dict] = {}
+        for b in ("compliance", "quality"):
+            g = buckets[b]["grade"]
+            scores[b] = {"grade": g, "status": self._band_status(g),
+                         "n_checks": buckets[b]["n_checks"]}
+        deep_n = buckets["deep"]["n_checks"]
+        scores["deep"] = {"grade": deep_score if deep_n else None,
+                          "status": self._band_status(deep_score) if deep_n else "N/A",
+                          "n_checks": deep_n}
+        return scores
+
+    def _generate_verdict_b(self, scores: Dict[str, Dict], axes: Dict[str, Dict],
                             cap: Optional[float], soundness_min: Optional[float],
-                            readiness: Optional[float],
                             divergence: Optional[str]) -> Verdict:
-        # Non-overlapping bands on the axis composite:
-        # FAIL < warn_threshold <= WARN < pass_threshold <= PASS.
-        status = self._band_status(composite)
-        detail = " · ".join(f"{c} {axes[c]['grade']:.0f}" for c in CONSTRUCT_CLASSES
-                            if axes[c]["grade"] is not None) or "no deep checks ran"
-        parts = [f"Composite {composite:.0f}/100 ({detail})"]
-        if cap is not None:
-            parts.append(f"capped at {cap:.0f} by the soundness gate "
-                         f"(worst soundness check {soundness_min:.0f}/100)")
-        if readiness is not None:
-            parts.append(f"submission readiness {readiness:.0f}%")
+        # The paper gets THREE scores, each banded FAIL < warn <= WARN < pass
+        # <= PASS -- no single roll-up. Verdict.status is only the machine
+        # summary for exit codes and dashboards: the WORST band among the
+        # scores that ran (a paper is only as done as its weakest bucket).
+        order = {"FAIL": 0, "WARN": 1, "PASS": 2}
+        present = [s["status"] for s in scores.values() if s["grade"] is not None]
+        status = min(present, key=lambda s: order.get(s, -1)) if present else "FAIL"
+
+        parts = []
+        for name in ("compliance", "quality", "deep"):
+            s = scores.get(name, {})
+            if s.get("grade") is None:
+                continue
+            line = f"{name} {s['grade']:.0f} ({s['status']})"
+            if name == "deep":
+                detail = " · ".join(f"{c} {axes[c]['grade']:.0f}"
+                                    for c in CONSTRUCT_CLASSES
+                                    if axes.get(c, {}).get("grade") is not None)
+                if detail:
+                    line += f" [{detail}]"
+                if cap is not None:
+                    line += (f" — capped at {cap:.0f} by the soundness gate "
+                             f"(worst soundness check {soundness_min:.0f})")
+            parts.append(line)
+        summary = "Scores — " + " · ".join(parts) if parts else "No graded checks."
         if divergence:
-            parts.append(f"flag: {divergence}")
-        band = {"PASS": f"PASS at ≥{self.config.pass_threshold}",
-                "WARN": (f"WARN ({self.config.warn_threshold}-"
-                         f"{self.config.pass_threshold - 1})"),
-                "FAIL": f"FAIL below {self.config.warn_threshold}"}.get(status, status)
-        summary = f"{band} — " + "; ".join(parts) + "."
+            summary += f". Flag: {divergence}"
+        summary += "."
 
         return Verdict(status=status, summary=summary,
                        priority_actions=self._priority_actions(),
@@ -624,8 +662,20 @@ def print_evaluation(result: EvaluationResult):
             print(f"  {_bi.get(data.get('status'), '•')} {b.capitalize():11}"
                   f" {g_str:>10}  ({data.get('status')})")
 
+    if result.scores:
+        print(f"\n{'-' * 70}\nPAPER SCORES (three independent scores — no single roll-up)\n{'-' * 70}")
+        _si = {"PASS": "✅", "WARN": "⚠️", "FAIL": "❌", "N/A": "➖"}
+        _label = {"compliance": "Compliance", "quality": "Quality",
+                  "deep": "Deep feedback"}
+        for name in ("compliance", "quality", "deep"):
+            s = result.scores.get(name, {})
+            g = s.get("grade")
+            g_str = f"{g:.1f}/100" if g is not None else "n/a"
+            print(f"  {_si.get(s.get('status'), '•')} {_label[name]:14}"
+                  f" {g_str:>10}  ({s.get('status')}, {s.get('n_checks', 0)} checks)")
+
     if result.axes:
-        print(f"\n{'-' * 70}\nCONSTRUCT AXES (the primary report under Aggregation B)\n{'-' * 70}")
+        print(f"\n{'-' * 70}\nCONSTRUCT AXES (inside the deep-feedback score)\n{'-' * 70}")
         _ai = {"PASS": "✅", "WARN": "⚠️", "FAIL": "❌", "N/A": "➖"}
         for c in CONSTRUCT_CLASSES:
             data = result.axes.get(c, {})
@@ -645,7 +695,13 @@ def print_evaluation(result: EvaluationResult):
             print(f"  🚩 {result.divergence_flag}")
 
     print(f"\n{'=' * 70}")
-    print(f"  OVERALL GRADE: {result.overall_grade:.1f}/100")
+    if result.scores:
+        triplet = " · ".join(
+            f"{n} {result.scores[n]['grade']:.1f}" for n in ("compliance", "quality", "deep")
+            if result.scores.get(n, {}).get("grade") is not None)
+        print(f"  SCORES: {triplet}")
+    else:
+        print(f"  OVERALL GRADE: {result.overall_grade:.1f}/100")
     print(f"  Compliance Rate: {result.overall_compliance_rate:.0%}")
 
     if result.verdict:

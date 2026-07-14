@@ -67,8 +67,14 @@ def rescore(in_dir: Path, name: str, aggregation: str = "B") -> str:
         if k in old:
             new[k] = old[k]
     eval_path.write_text(json.dumps(new, indent=2), encoding="utf-8")
-    return (f"{name}: {old.get('overall_grade')} {((old.get('verdict') or {}).get('status'))}"
-            f" -> {new['overall_grade']} {new['verdict']['status']}")
+
+    def _fmt(d):
+        scores = d.get("scores") or {}
+        if scores:
+            return " / ".join(f"{k[:4]} {v['grade']:.0f} {v['status'][0]}"
+                              for k, v in scores.items() if v.get("grade") is not None)
+        return f"{d.get('overall_grade')} {((d.get('verdict') or {}).get('status'))}"
+    return f"{name}: {_fmt(old)} -> {_fmt(new)}"
 
 
 def main(argv=None):
