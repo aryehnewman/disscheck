@@ -88,8 +88,12 @@ _CRAFT_LABELS = {
 SOUNDNESS_WORST_N = 5
 SIGNIFICANCE_TOP_N = 3
 
-# Gates on the worst single soundness check: a paper whose validity floor is
-# this low cannot composite above the cap, no matter how polished the rest is.
+# Opt-in gates on the worst single soundness check: a paper whose validity
+# floor is this low cannot composite above the cap. OFF by default (Config
+# ships soundness_gates=()) -- on the pilot corpus a single-check cap proved
+# too aggressive: it quantized the corpus into tiers, tied papers the raw
+# grades separate, and inherited single-run jitter. Kept for the ground-truth
+# refit to re-enable with fitted values if the anchors support it.
 # (worst soundness grade <= threshold) -> composite cap.
 SOUNDNESS_GATES = ((30, 40), (45, 55), (60, 70))
 

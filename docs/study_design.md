@@ -70,13 +70,22 @@ GroundTruth downstream-outcome columns. The gap/novelty prompts now probe
 ADJACENT DISCIPLINES: a gap in the author's bibliography is not a gap in the
 literature.
 
-**Gates** on the worst single soundness check cap the composite (≤30 → cap 40 ·
-≤45 → 55 · ≤60 → 70). The **composite** — used only where one scalar is
-unavoidable — is `min(0.5·soundness + 0.3·significance + 0.2·craft, cap)`
-(placeholder weights, to be refit against ground-truth anchor ranks). Default
-reporting is the **three axes + readiness**, not the scalar. Verdict bands are
-non-overlapping: **FAIL < 60 · WARN 60–69 · PASS ≥ 70**. A **divergence flag**
+The **composite** — used only where one scalar is unavoidable — is
+`0.5·soundness + 0.3·significance + 0.2·craft` (placeholder weights, to be
+refit against ground-truth anchor ranks). Default reporting is the **three
+axes + readiness**, not the scalar. Verdict bands are non-overlapping:
+**FAIL < 60 · WARN 60–69 · PASS ≥ 70**. A **divergence flag**
 (“template-polished, substance-weak”) fires when compliance − deep ≥ 15.
+
+**Gates are OFF by default** (`Config.soundness_gates=()`). Hard caps keyed to
+the worst *single* soundness check were tried and rolled back as too
+aggressive: on the pilot corpus they quantized five of seven papers onto cap
+values, a single 15-grade Feasibility finding tied the calibration pair the
+raw grades separate, and one regraded check moved a paper a whole tier —
+single-check floors inherit single-run jitter. The worst-5 soundness axis
+already carries the weakness signal into the composite smoothly. Calibrated
+gates can be re-enabled by the anchor refit if the ground truth supports them;
+`composite_uncapped` is stored in every eval either way.
 
 **N/A convention (state in methods):** checks returned without a grade — wholly
 inapplicable requirements (e.g. an unconducted pilot study, Artifact Value) and

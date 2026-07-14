@@ -194,15 +194,17 @@ def test_construct_classes_and_axis_aggregation():
     assert res.soundness_min == 30.0
 
 
-def test_soundness_gates_cap_composite():
-    # A paper whose validity floor is broken cannot composite above the cap,
-    # no matter how polished significance and craft are.
-    from disscheck.checkers.scoring import soundness_cap
+def test_soundness_gates_are_opt_in():
+    # The gate table still works when opted into, but the DEFAULT config does
+    # not gate: capping the composite off a single check proved too aggressive
+    # (single-run jitter re-tiers papers; ties papers the raw grades separate).
+    from disscheck.checkers.scoring import soundness_cap, SOUNDNESS_GATES
 
     assert soundness_cap(20) == 40 and soundness_cap(30) == 40
     assert soundness_cap(31) == 55 and soundness_cap(45) == 55
     assert soundness_cap(46) == 70 and soundness_cap(60) == 70
     assert soundness_cap(61) is None and soundness_cap(None) is None
+    assert soundness_cap(20, gates=()) is None            # explicit no-gating
 
     def paper(min_soundness):
         return [
@@ -213,21 +215,20 @@ def test_soundness_gates_cap_composite():
             CheckResult("Chapter 1: Intro: Scholarly Writing", Status.PASS,
                         "", "Quality", {"grade": 95}),
         ]
+    # Default: NO gate. The broken check still drags the composite through the
+    # worst-N soundness axis (.5*20 + .3*95 + .2*95 = 57.5), smoothly.
     res = Scorer(paper(20), config=Config()).compute()
-    assert res.composite_cap == 40 and res.overall_grade == 40.0
-    assert res.verdict.status == "FAIL"
-    assert "soundness gate" in res.verdict.summary
-    # The ungated composite is preserved for rank analyses and the refit:
-    # .5*20 + .3*95 + .2*95 = 57.5.
-    assert res.composite_uncapped == 57.5
-    res = Scorer(paper(65), config=Config()).compute()
-    assert res.composite_cap is None and res.overall_grade > 70
-    assert res.composite_uncapped == res.overall_grade
-
-    # The floor parameters are config, not constants: gates can be disabled
-    # and the floor size changed without touching the module.
-    res = Scorer(paper(20), config=Config(soundness_gates=())).compute()
     assert res.composite_cap is None and res.overall_grade == 57.5
+    assert res.composite_uncapped == 57.5
+    assert res.verdict.status == "FAIL"                   # 57.5 < 60 on its own
+
+    # Opting into the gate table restores the hard cap.
+    res = Scorer(paper(20), config=Config(soundness_gates=SOUNDNESS_GATES)).compute()
+    assert res.composite_cap == 40 and res.overall_grade == 40.0
+    assert "soundness gate" in res.verdict.summary
+    assert res.composite_uncapped == 57.5                 # ungated value kept
+
+    # The floor size is config too.
     res = Scorer(paper(20), config=Config(soundness_worst_n=1)).compute()
     assert res.axes["soundness"]["basis"] == "mean of worst 1"
 
@@ -300,8 +301,9 @@ def test_feedback_derived_checks_classify_correctly():
                   "Terminological Precision"):
         assert label in _DIMENSIONS, label
 
-    # A single fatal Field Alignment (off-field study) drags the floor and gates
-    # the composite, exactly like any other broken soundness check.
+    # A single fatal Field Alignment (off-field study) drags the soundness
+    # floor -- and with it the composite -- like any other broken soundness
+    # check (no hard gate by default; the worst-N axis carries it).
     results = [
         CheckResult("Defense Readiness: Field Alignment", Status.FAIL,
                     "Ecological risk modeling, not cybersecurity.",
@@ -312,8 +314,9 @@ def test_feedback_derived_checks_classify_correctly():
                     "Quality", {"grade": 90}),
     ]
     res = Scorer(results, config=Config()).compute()
-    assert res.soundness_min == 25.0 and res.composite_cap == 40
-    assert res.overall_grade == 40.0
+    assert res.soundness_min == 25.0 and res.composite_cap is None
+    assert res.overall_grade == 57.5                     # .5*25 + .3*90 + .2*90
+    assert res.verdict.status == "FAIL"
 
 
 def test_quality_pass_emits_terminology_aspect():

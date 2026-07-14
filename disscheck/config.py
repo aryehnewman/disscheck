@@ -100,15 +100,18 @@ class Config:
     weight_soundness: float = 0.5
     weight_significance: float = 0.3
     weight_craft: float = 0.2
-    # Floor parameters -- explicitly fitted quantities, not truths. Sensitivity
-    # analysis on the pilot corpus shows the RANKING (top paper, bottom pair,
-    # calibration ordering) is invariant to these, but the score SCALE and the
-    # corpus spread are largely produced by the step gates. Keep them as
-    # reporting conventions until the ground-truth refit fits them; the
-    # ungated composite is always stored alongside (composite_uncapped).
+    # Floor parameters -- explicitly fitted quantities, not truths. The
+    # soundness axis stays a floor metric (mean of the worst N), but the hard
+    # GATES are OFF by default: capping the composite off a single check proved
+    # too aggressive on the pilot corpus -- one 15-grade Feasibility finding
+    # tied the calibration pair at the cap, and a single regraded check moved a
+    # paper a whole tier. Single-check floors inherit single-run jitter; the
+    # worst-N axis already carries the weakness signal into the composite
+    # smoothly. Re-enable calibrated gates only if the ground-truth refit
+    # earns them, e.g. soundness_gates=((30, 40), (45, 55), (60, 70)).
     soundness_worst_n: int = 5
-    # ((worst-soundness-threshold, composite-cap), ...) or () to disable gates.
-    soundness_gates: tuple = ((30, 40), (45, 55), (60, 70))
+    # ((worst-soundness-threshold, composite-cap), ...); empty = no gating.
+    soundness_gates: tuple = ()
 
     # --- thresholds / metrics ---
     words_per_page: int = 250
