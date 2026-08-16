@@ -491,7 +491,7 @@ CONTEXT:
 - The CLAIMED CONTRIBUTIONS the candidate says the work makes.
 - An ALIGNMENT MAP: for EACH research question, which contribution or finding answers it, and whether it is fully answered, partially answered, or left unanswered.
 
-## STEP 2 -- JUDGE these six dimensions (PASS 80-100 / WARN 60-79 / FAIL 0-59)
+## STEP 2 -- JUDGE these dimensions (PASS 80-100 / WARN 60-79 / FAIL 0-59)
 
 1. **RESEARCH GAP** -- Is the gap identified clearly and specifically, and positioned against existing literature? A vague "little research exists on X" is NOT enough. Judge the gap against the literature AS OF THE SUBMISSION DATE given in the context above, not against work published since. A gap is not real merely because the AUTHOR'S bibliography omits it: consider whether ADJACENT DISCIPLINES (statistics, operations research, actuarial/risk modeling, economics, engineering, etc.) have well-established work on the same problem under different vocabulary -- if the candidate's "gap" is routine practice in a neighboring field they failed to review, say so and name that line of work.
 2. **CONTRIBUTION FILLS THE GAP** -- Do the stated contributions and findings actually answer the research questions and close that gap? There should be a contribution for every question, and every contribution should trace back to a question and to evidence. Penalize unanswered questions, contributions that drifted from the questions, and contributions asserted but not evidenced.
@@ -502,10 +502,19 @@ CONTEXT:
 7. **OBJECT OF STUDY** -- Is it unambiguous WHAT is being studied? After reading the opening chapter a reader should be able to state, in one sentence: the phenomenon under study, the population or unit of analysis, and the variables or constructs examined. Write that one-sentence statement yourself in the assessment; if you cannot -- because the object shifts between sections, is never operationalized, or is buried under motivation -- score this LOW and say what is missing.
 8. **FOCUS & RELEVANCE** -- How much of the document actually bears on the research questions? Estimate the share of material (especially in the literature review and background) that does NOT advance the study -- topics reviewed at length that no research question, method choice, or interpretation ever uses. Name the padded sections concretely. A document that is mostly filler around a thin core scores LOW even if each padded section is competently written.
 9. **FIELD ALIGNMENT** -- Is the core contribution actually within {field}, including its genuine interdisciplinary edges? Identify which discipline the research question and method really belong to. Score LOW only when the core contribution belongs to another discipline entirely and the connection to {field} is nominal (e.g., a generic risk-modeling or forecasting study relabeled with the field's vocabulary); do not penalize genuinely interdisciplinary work whose question is native to {field}.
+10. **PROBLEM PRIORITIZATION** -- Of the problems {field} faced AS OF THE SUBMISSION DATE, is this among the ones the field most needed solved, or a peripheral one? This is an opportunity-cost judgment, separate from whether the gap is real: a gap can be genuine and still not be worth a dissertation-year of effort. Would working researchers in the field have recognized this problem as a priority? Say what made it urgent then -- or name the more pressing neighboring problem the work passed over.
+11. **PRACTICAL UTILITY** -- Name the specific beneficiary: WHO does WHAT differently if these findings are adopted, and is there a plausible path from the results to that use? Utility must be earned by the results, not merely claimed in a significance section: score LOW when no concrete beneficiary and action can be named, or when the path from finding to use is speculative.
+12. **DURABILITY** -- Will this contribution still matter in 5-10 years, or is it coupled to a transient artifact -- a specific product version, API capability, dataset quirk, or vendor behavior that was already changing at submission? Separate the lasting part from the perishable part: a durable method demonstrated on a transient artifact can still score well IF the method transfers; score LOW when the claims are inseparable from the artifact.
+13. **BUILDABILITY** -- Does the work leave successors something to stand on: artifacts or data made available, a method described precisely enough for others to apply, open questions framed concretely enough to pick up? State what a follow-on study could actually take from this work. Score LOW for a dead end: results that cannot be extended, artifacts promised but withheld, or a future-work section that is a generic wish list.
+14. **ANALYTICAL DEPTH** -- Does the candidate investigate WHY the results occurred -- mechanism, error analysis, failure cases, patterns in what worked versus what did not -- or only report THAT they occurred? Name the analysis actually performed beyond the headline outcomes. Descriptive tallies with no interrogation of surprising, contrary, or borderline cases score LOW.
+15. **RIVAL EXPLANATIONS** -- For the main findings, does the candidate identify the plausible alternative explanations (confounds, measurement artifacts, selection effects, chance) and test or argue them away? Construct the strongest rival explanation YOU can from the excerpts and judge whether the candidate confronted it: a finding whose most plausible rival is never addressed scores LOW even if the finding may be real.
 
 ## STEP 3 -- OVERALL DEFENSE CALL
 - Give a holistic verdict on the work's actual soundness: is it genuinely defensible as-is? (PASS = sound and defensible now / REVISE = defensible after revisions / FAIL = not defensible).
 - PUBLISHABLE MERIT (a litmus, separate from the verdict): could a condensed version of this work plausibly survive peer review at a reputable venue in {field}? This asks whether the dissertation is evidence the candidate can do publishable research -- answer yes / borderline / no with a one-sentence rationale. Do NOT let this call change the dimension grades above.
+- INDEPENDENT RESEARCH CAPABILITY (verdict-level, separate from the dimension grades): the question the committee ultimately decides -- does this document demonstrate that the CANDIDATE can conceive, design, and execute research independently and extend the field's knowledge? Judge only on observable evidence in the text: design decisions made and justified rather than inherited from a template, judgment calls documented, adaptation when something failed, limitations the candidate identified unprompted. Answer ready / borderline / not_ready with a 0-100 grade and the evidence you relied on.
+- CANDOR (a litmus): does the document report what went wrong -- negative results, surprises, dead ends -- or does everything conveniently work? A dissertation where nothing failed is a red flag, not a strength. Answer yes / partial / no with one sentence.
+- INFORMATIVENESS (a litmus): before seeing the results, would an expert in {field} have confidently predicted them? Did the field learn something non-obvious? Answer yes / borderline / no with one sentence.
 - List the toughest questions this committee would likely ask at the defense -- the ones the candidate must be ready for.
 
 ## RESPOND WITH THIS JSON ONLY:
@@ -524,6 +533,15 @@ CONTEXT:
   "object_of_study": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "One sentence stating what is being studied, then the judgment", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
   "focus_relevance": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "Include your estimated share of material that does not bear on the RQs", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
   "field_alignment": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "Name the discipline the core contribution belongs to", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "problem_prioritization": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "Say whether this problem was a field priority at submission and why", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "practical_utility": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "Name the beneficiary and the action they take differently", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "durability": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "Name the lasting part and the perishable part", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "buildability": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "State what a follow-on study could take from this work", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "analytical_depth": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "Name the analysis performed beyond headline outcomes", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "rival_explanations": {{"status": "PASS or WARN or FAIL", "grade": 0-100, "assessment": "State the strongest rival explanation and whether the candidate confronted it", "concerns": ["..."], "action": "Action if WARN/FAIL, else empty", "evidence": "..."}},
+  "independent_capability": {{"call": "ready or borderline or not_ready", "grade": 0-100, "evidence": "The observable evidence in the text this rests on", "rationale": "2-3 sentences on whether the candidate can do independent research"}},
+  "candor": {{"call": "yes or partial or no", "rationale": "one sentence"}},
+  "informativeness": {{"call": "yes or borderline or no", "rationale": "one sentence"}},
   "defense_verdict": {{"status": "PASS or REVISE or FAIL", "overall_grade": 0-100, "chair_statement": "2-4 sentences on whether this passes a defense and why", "publishable_merit": {{"call": "yes or borderline or no", "rationale": "one sentence"}}, "likely_committee_questions": ["A hard question the committee would ask", "..."]}}
 }}
 
@@ -879,7 +897,7 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
             print(f"\n  🎓 CHAIR'S VERDICT:{grade_str} {verdict_status}")
             print(f"      > {wrap_text(chair_statement, indent='        ')}")
 
-    # The six scored dimensions of the whole-document defense-readiness review.
+    # The scored dimensions of the whole-document defense-readiness review.
     # Rules are prefixed with this heading so scoring and the dev report group
     # them together (and apart from the per-chapter committee dimensions).
     _DEFENSE_HEADING = "Defense Readiness"
@@ -893,6 +911,17 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
         ("object_of_study", "Object of Study"),
         ("focus_relevance", "Focus & Relevance"),
         ("field_alignment", "Field Alignment"),
+        # "Asking the right questions" dimensions: was the problem worth a
+        # dissertation (prioritization/utility/durability), and does the work
+        # give the field something to build on (buildability)?
+        ("problem_prioritization", "Problem Prioritization"),
+        ("practical_utility", "Practical Utility"),
+        ("durability", "Durability"),
+        ("buildability", "Buildability"),
+        # "Can the candidate do research" dimensions: depth of analysis beyond
+        # headline outcomes, and whether rival explanations were confronted.
+        ("analytical_depth", "Analytical Depth"),
+        ("rival_explanations", "Rival Explanations"),
     ]
 
     def _emit_defense_results(self, results: dict):
@@ -981,6 +1010,34 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
                 print("\n  Likely committee questions to prepare for:")
                 for q in questions[:6]:
                     print(f"    - {wrap_text(str(q), indent='      ')}")
+
+        # Candidate-capability call plus the candor/informativeness litmuses:
+        # printed, never scored -- like publishable merit, these are verdict-
+        # level syntheses (the Lovitts question and its tells), adjudicated for
+        # real by the GroundTruth sheet, not inputs to any axis average.
+        cap = results.get("independent_capability")
+        if isinstance(cap, dict) and cap.get("call"):
+            ci = {"ready": "✅", "borderline": "⚠️", "not_ready": "❌"}
+            call = str(cap["call"]).lower()
+            grade = cap.get("grade")
+            grade_str = f" [{grade}]" if grade is not None else ""
+            print(f"\n  🔬 INDEPENDENT RESEARCH CAPABILITY:{grade_str} "
+                  f"{ci.get(call, '•')} {call.upper()}")
+            if cap.get("rationale"):
+                print(f"      > {wrap_text(str(cap['rationale']), indent='        ')}")
+            if cap.get("evidence"):
+                print(f"      Evidence: {wrap_text(str(cap['evidence']), indent='        ')}")
+        for key, label, icons in (
+            ("candor", "CANDOR", {"yes": "✅", "partial": "⚠️", "no": "❌"}),
+            ("informativeness", "INFORMATIVENESS",
+             {"yes": "✅", "borderline": "⚠️", "no": "❌"}),
+        ):
+            litmus = results.get(key)
+            if isinstance(litmus, dict) and litmus.get("call"):
+                call = str(litmus["call"]).lower()
+                print(f"\n  📄 {label}: {icons.get(call, '•')} {call.upper()}")
+                if litmus.get("rationale"):
+                    print(f"      > {wrap_text(str(litmus['rationale']), indent='        ')}")
 
     # The eight scored dimensions of the whole-document research-rigor review.
     _RIGOR_HEADING = "Research Rigor"

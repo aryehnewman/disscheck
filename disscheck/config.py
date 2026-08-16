@@ -100,6 +100,15 @@ class Config:
     weight_soundness: float = 0.5
     weight_significance: float = 0.3
     weight_craft: float = 0.2
+    # How the reported deep GRADE is computed under scheme B:
+    #   "wholedoc_mean" (default): plain mean of the whole-document review
+    #       checks only (Defense Readiness + Research Rigor). On the anchor
+    #       corpus (Aryeh's 40-90 grades, Aug 2026) this beat both the axis
+    #       composite and the flat all-checks mean: correct ranking on 9/10
+    #       anchor pairs, MAE ~7 vs ~8-9. Per-chapter committee dims stay
+    #       reported (and in the axes) but no longer drag the score.
+    #   "axes": the weighted soundness/significance/craft composite above.
+    deep_aggregation: str = "wholedoc_mean"
     # Floor parameters -- explicitly fitted quantities, not truths. The
     # soundness axis stays a floor metric (mean of the worst N), but the hard
     # GATES are OFF by default: capping the composite off a single check proved

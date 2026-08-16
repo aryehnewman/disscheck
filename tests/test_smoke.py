@@ -144,9 +144,9 @@ def test_bucket_scoring():
     assert Scorer(low, config=Config(aggregation="A")).compute().verdict.status == "FAIL"
 
     # Aggregation B (default): the paper gets THREE scores, no roll-up.
-    # deep = composite over the axes that ran -- significance (Research Gap 90)
-    # and craft (Technical Sophistication 75), weights renormalized:
-    # (.3*90 + .2*75)/.5 = 84. Compliance and quality stand on their own.
+    # deep = plain mean of the WHOLE-DOCUMENT checks only (Research Gap 90);
+    # the per-chapter committee dim (Technical Sophistication 75) stays in the
+    # bucket/axes as diagnostics but does not move the deep grade.
     res_b = Scorer(results, config=Config()).compute()
     assert res_b.aggregation == "B"
     assert res_b.axes["significance"]["grade"] == 90.0
@@ -154,11 +154,15 @@ def test_bucket_scoring():
     assert res_b.axes["soundness"]["grade"] is None       # no soundness checks ran
     assert res_b.scores["compliance"] == {"grade": 65.0, "status": "WARN", "n_checks": 2}
     assert res_b.scores["quality"] == {"grade": 80.0, "status": "PASS", "n_checks": 1}
-    assert res_b.scores["deep"] == {"grade": 84.0, "status": "PASS", "n_checks": 2}
+    assert res_b.scores["deep"] == {"grade": 90.0, "status": "PASS", "n_checks": 2}
+    # The axis composite remains available by opting out of the wholedoc mean:
+    # (.3*90 + .2*75)/.5 = 84 over the axes that ran, weights renormalized.
+    res_ax = Scorer(results, config=Config(deep_aggregation="axes")).compute()
+    assert res_ax.scores["deep"]["grade"] == 84.0
     # verdict.status is only the exit-code roll-up: worst band of the three.
     assert res_b.verdict.status == "WARN"
     assert "compliance 65 (WARN)" in res_b.verdict.summary
-    assert res_b.overall_grade == 84.0                    # legacy scalar = deep score
+    assert res_b.overall_grade == 90.0                    # legacy scalar = deep score
     assert res_b.submission_readiness == 65.0             # = compliance bucket grade
 
 
@@ -363,8 +367,11 @@ def test_severity_regrade_produces_three_scores(tmp_path):
     s = res.scores
     assert s["compliance"]["status"] == "PASS"            # 95
     assert s["quality"]["status"] == "WARN"               # 65
-    assert s["deep"]["status"] == "FAIL"                  # .5*15+.3*95 renorm = 45
-    assert s["deep"]["grade"] == 45.0
+    assert s["deep"]["status"] == "FAIL"                  # wholedoc mean (15+95)/2
+    assert s["deep"]["grade"] == 55.0
+    # Axis mode preserves the old composite: .5*15+.3*95 renormalized = 45.
+    res_ax = Scorer(results, config=Config(deep_aggregation="axes")).compute()
+    assert res_ax.scores["deep"]["grade"] == 45.0
 
 
 def test_quality_pass_emits_terminology_aspect():

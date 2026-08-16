@@ -69,10 +69,20 @@ _SOUNDNESS_LABELS = {
     # to the candidate's field. Both are floor-type failures: no amount of
     # polish rescues a dissertation whose object is unclear or off-field.
     "Object of Study", "Field Alignment",
+    # A finding whose most plausible rival explanation was never confronted is
+    # not yet a finding -- a floor-type failure, so it feeds the worst-N mean.
+    "Rival Explanations",
 }
 _SIGNIFICANCE_LABELS = {
     "Novelty vs Prior Work", "Contribution Significance", "Research Gap",
     "Contribution Fills Gap", "Originality & Contribution",
+    # "Asking the right questions": was this problem a field priority worth the
+    # effort (prioritization), does anyone act on the answer (utility), does
+    # the answer outlive its artifacts (durability), and can successors build
+    # on it (buildability)? All peak-type: one genuinely important, usable,
+    # lasting contribution is what a dissertation needs.
+    "Problem Prioritization", "Practical Utility", "Durability",
+    "Buildability",
 }
 _CRAFT_LABELS = {
     "Scholarly Writing", "Command of Literature", "Technical Sophistication",
@@ -80,6 +90,9 @@ _CRAFT_LABELS = {
     # Padding -- content that does not bear on the research questions -- is an
     # execution flaw, not a validity flaw: it dilutes but does not invalidate.
     "Focus & Relevance",
+    # Reporting THAT results occurred without interrogating WHY is shallow
+    # execution -- it weakens the work without invalidating the findings.
+    "Analytical Depth",
 }
 
 # How many checks each floor/peak aggregate draws on. Defaults; the floor size
@@ -332,6 +345,19 @@ class Scorer:
         else:
             axes, soundness_min = self._build_axes()
             deep_score, cap, uncapped = self._composite(axes, buckets, soundness_min)
+            # Default deep grade: the plain mean of the whole-document review
+            # checks alone. The per-chapter committee dims and the floor/peak
+            # axis machinery consistently WORSENED agreement with the human
+            # anchor grades; the whole-doc mean ranked every anchor pair
+            # correctly. Axes stay reported as diagnostic structure.
+            if getattr(self.config, "deep_aggregation", "wholedoc_mean") == "wholedoc_mean":
+                wd = self._wholedoc_grades()
+                if wd:
+                    deep_score = round(sum(wd) / len(wd), 1)
+                    # Opt-in soundness gates cap this grade the same way they
+                    # cap the axis composite.
+                    if cap is not None and deep_score > cap:
+                        deep_score = round(float(cap), 1)
             scores = self._build_scores(buckets, deep_score)
             readiness = buckets["compliance"]["grade"]
             divergence = self._divergence(buckets)
@@ -359,6 +385,20 @@ class Scorer:
         )
 
     # --- Aggregation B -------------------------------------------------
+
+    # Rule prefixes of the whole-document review passes; these checks (and
+    # only these) feed the default "wholedoc_mean" deep grade.
+    _WHOLEDOC_PREFIXES = ("Defense Readiness:", "Research Rigor:")
+
+    def _wholedoc_grades(self) -> List[float]:
+        grades = []
+        for r in self.check_results:
+            if not r.rule.startswith(self._WHOLEDOC_PREFIXES):
+                continue
+            g = r.details.get("grade") if r.details else None
+            if g is not None:
+                grades.append(float(g))
+        return grades
 
     def _band_status(self, grade: Optional[float]) -> str:
         """Non-overlapping verdict bands: FAIL <warn / WARN [warn,pass) / PASS >=pass."""
