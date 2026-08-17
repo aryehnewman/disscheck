@@ -371,16 +371,27 @@ display(HTML(render_trends_html(result, feedback_items)))"""),
 - **`<your-paper>.results.csv`** — every check as a spreadsheet row; opens in Excel/Google Sheets.
 
 **The loop:** edit your paper → re-run Step 3 with the new PDF → re-run Step 5. Compare report cards between drafts to watch the reds turn green."""),
-        code("""#@title (Optional) Download the report + CSV { display-mode: "form" }
-try:
-    from google.colab import files
-    files.download(report_path)
-    files.download(csv_path)
-except ImportError:                       # not on Colab — files are local
-    import os
-    print("Running locally — the files are already on your machine:")
+        code("""#@title Download the report + CSV { display-mode: "form" }
+#@markdown Nothing downloads unless you tick the box and run this cell.
+DOWNLOAD_FILES = False #@param {type:"boolean"}
+
+import os
+
+if DOWNLOAD_FILES:
+    try:
+        from google.colab import files
+        files.download(report_path)
+        files.download(csv_path)
+    except ImportError:                   # not on Colab — files are local
+        print("Running locally — the files are already on your machine:")
+        print("  ", os.path.abspath(report_path))
+        print("  ", os.path.abspath(csv_path))
+else:
+    print("Your files are saved in this session:")
     print("  ", os.path.abspath(report_path))
-    print("  ", os.path.abspath(csv_path))"""),
+    print("  ", os.path.abspath(csv_path))
+    print("Tick DOWNLOAD_FILES above and re-run this cell to download them — "
+          "or grab them from the 📁 Files sidebar on the left.")"""),
         md("""---
 <details><summary>🛠️ <b>Tips & troubleshooting</b></summary>
 
