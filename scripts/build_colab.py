@@ -118,7 +118,7 @@ Each score gets a **PASS / WARN / FAIL** band, every failed check comes with a c
 2. **One LLM API key** — a **free Google Gemini key** works (Step 2 walks you through it, ~1 minute).
 
 ### How to run
-Run each cell top to bottom with ▶ or `Shift+Enter`. A full dissertation takes **~40–60 minutes on a free key** (the notebook paces itself under the free-tier rate limit) or **~15–25 minutes** with a billed key on the pro model; progress prints as it goes, so you can watch it read.
+Run each cell top to bottom with ▶ or `Shift+Enter`. A **complete free review** (gemini-3.5-flash-lite) takes **~35–50 minutes** — the notebook paces itself under the free-tier rate limit; a billed key on the pro model takes ~15–25 minutes. The default `gemini-3.7-flash` gives the best free quality but its 20-requests/day cap only covers a **sample** (roughly one section's checks) — switch to flash-lite for the whole paper. Progress prints as it goes, so you can watch it read.
 
 > **Privacy:** your paper's text is sent to the LLM provider you pick (Google / OpenAI / Anthropic) — that's how the review works. This notebook itself stores nothing; your PDF and key live only in your temporary session and are discarded when it closes. Results are graded by an LLM: treat them as a demanding pre-submission review, not an official verdict, and expect a few points of run-to-run variation.
 
@@ -171,7 +171,15 @@ Pick **one** provider and paste its key — you only need one.
 | `claude` | https://console.anthropic.com/settings/keys | Paid |
 | `chatgpt` | https://platform.openai.com/api-keys | Paid |
 
-**The default setup is 100% free**: a free Gemini key + the default `gemini-3.5-flash` model. Free keys are rate-limited (about 10 requests/minute), so the notebook automatically paces the review to stay under the limit — the run takes longer, but costs nothing. If your key has billing enabled, switch to `gemini-3.1-pro-preview` for the strongest reviews at full speed. (Free-tier keys **cannot** use the pro model at all — Google sets its free-tier quota to zero — and the cell below tests your exact key + model combination so a mismatch fails here with the fix, not 20 minutes into the review.)
+**Free keys work** — pick the Gemini variant that matches what you need (limits below are the Gemini free tier; check yours at https://aistudio.google.com/rate-limit):
+
+| Gemini model | Free-tier limits | Good for |
+|---|---|---|
+| `gemini-3.7-flash` *(default)* | 5/min · **20/day** | best free quality — a **sample review** (the free daily cap covers ~20 checks, not the full ~200) |
+| `gemini-3.5-flash-lite` | 15/min · **500/day** | a **complete free review** of a full dissertation |
+| `gemini-3.1-pro-preview` | ⛔ not on free tier (0/day) | the strongest reviews — needs a key with **billing enabled** |
+
+The notebook paces its calls to your model's per-minute limit automatically. The cell below live-tests your exact key + model combination, so a mismatch fails right here with the fix — not 20 minutes into the review.
 
 ### 🔑 Getting a free Google Gemini key (~1 minute)
 
@@ -185,8 +193,8 @@ Pick **one** provider and paste its key — you only need one.
 > **Note:** the free Gemini tier has rate limits — fine for one paper at a time; a full review just takes a bit longer if it has to wait out a limit."""),
         code("""#@title Set model + API key { display-mode: "form" }
 MODEL = "gemini" #@param ["gemini", "claude", "chatgpt"]
-#@markdown For Gemini: `flash` (default) works on the **free tier** · `pro` = best quality, needs billing
-GEMINI_MODEL = "gemini-3.5-flash" #@param ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.1-pro-preview"]
+#@markdown For Gemini — free tier: `3.7-flash` = best quality but ~20 checks/day (sample) · `3.5-flash-lite` = full review free · `3.1-pro` = best, billed keys only
+GEMINI_MODEL = "gemini-3.7-flash" #@param ["gemini-3.7-flash", "gemini-3.5-flash-lite", "gemini-3.1-pro-preview"]
 
 import os
 from getpass import getpass
@@ -361,7 +369,7 @@ except ImportError:                       # not on Colab — files are local
   ```python
   result, feedback_items, requirements = evaluator.run(draft_path, chapters=[1, 2, 3])
   ```
-- **Free-tier daily quota** — a full review makes ~200 requests; free Gemini keys also carry a per-day cap. If quota errors pile up near the end of a run, the day's allowance is spent — wait for the daily reset (midnight Pacific) or use a second free key, and re-run.
+- **Free-tier daily quota** — a full review makes ~200 requests. On the free tier, `gemini-3.5-flash-lite` allows 500/day (a full run fits); `gemini-3.7-flash` allows only 20/day (sample only). If quota errors pile up mid-run, the day's allowance is spent — wait for the daily reset (midnight Pacific) or use a second free key, and re-run.
 - **Results vary run to run** — LLM judgments aren't deterministic. For anything high-stakes, run more than once or compare models, and treat the deep-review grades as a demanding target, not a pass/fail bar."""),
     ]
 
