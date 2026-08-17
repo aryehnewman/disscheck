@@ -335,13 +335,14 @@ else:
 
 This runs the complete pipeline on your **whole paper**: per-chapter compliance, general quality (grammar, citations, clarity, style), the **committee-chair review**, the **whole-document defense-readiness and rigor reviews** (research gap, contribution, rival explanations, practical utility, durability, independent-research capability, …), and scoring into three verdicts.
 
-⏱️ Expect ~40–60 minutes on a free-tier key (paced under the rate limit; ⏳ lines are normal) or ~15–25 minutes on a billed pro key — progress prints as it goes. When it finishes, the report is rendered right below and also saved to a Markdown (`.md`) file you can download in Step 6."""),
+⏱️ Expect ~40–60 minutes on a free-tier key (paced under the rate limit; ⏳ lines are normal) or ~15–25 minutes on a billed pro key — progress prints as it goes. When it finishes you get a **visual report card** — score tiles, a test-runner-style strip of ✓/!/✗ squares for every area (hover a square to see the check behind it, expand a row for its fix list), and the top items to fix first — followed by the full written report, both also saved to files you can download in Step 6."""),
         code("""#@title Run the full review { display-mode: "form" }
 from pathlib import Path
 from disscheck import Config, Evaluator
 from disscheck.reporting.dev_report import write_report
 from disscheck.reporting.rating_sheet import write_rating_csv
-from IPython.display import Markdown, display
+from disscheck.reporting.html_report import render_dashboard_html
+from IPython.display import HTML, Markdown, display
 
 config = Config.from_env(model=MODEL)          # full paper · all checks
 evaluator = Evaluator(config=config)
