@@ -238,7 +238,10 @@ os.environ[ENV_KEY] = key.strip()
 try:
     if MODEL == "gemini":
         from google import genai
-        genai.Client(api_key=os.environ[ENV_KEY]).models.generate_content(
+        # Keep the client referenced for the whole call: a throwaway temporary
+        # can be garbage-collected mid-request, closing its HTTP session.
+        _key_check_client = genai.Client(api_key=os.environ[ENV_KEY])
+        _key_check_client.models.generate_content(
             model=GEMINI_MODEL, contents="ok", config={"max_output_tokens": 1})
         chosen = GEMINI_MODEL
     elif MODEL == "claude":
