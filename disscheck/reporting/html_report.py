@@ -198,3 +198,78 @@ def render_dashboard_html(result, check_results: List[CheckResult]) -> str:
         f'<div style="margin-top:8px;font-size:13px;"><b>💪 Strongest areas:</b> '
         f'<span style="color:{_C["muted"]};">{strengths_html or "—"}</span></div>'
         f'</div>')
+
+
+def render_trends_html(result, check_results: List[CheckResult]) -> str:
+    """Trend panels: per-chapter profile by check type, and the grade
+    distribution. Same inline-HTML approach as the dashboard."""
+    from ..checkers.scoring import bucket_of
+
+    def bar(mean, width=140):
+        band = _band(mean)
+        val = f"{mean:.0f}" if mean is not None else "-"
+        fill = f'<div style="width:{(mean or 0):.0f}%;max-width:100%;height:8px;border-radius:4px;background:{_C.get(band, _C["N/A"])};"></div>'
+        return (f'<span style="display:inline-block;vertical-align:middle;width:{width}px;'
+                f'background:{_C["track"]};border-radius:4px;height:8px;">{fill}</span>'
+                f'<span style="font-size:12px;font-weight:600;color:{_C["ink"]};margin-left:6px;">{val}</span>')
+
+    # ---- per-chapter profile: compliance / writing / deep dims ----
+    areas: Dict[Tuple[int, str], Dict[str, List[float]]] = {}
+    for r in check_results:
+        g = _grade(r)
+        if g is None:
+            continue
+        key = _area_of(r)
+        areas.setdefault(key, {}).setdefault(bucket_of(r), []).append(g)
+
+    kind_label = {"compliance": "📋 Handbook", "quality": "✍️ Writing", "deep": "🔬 Deep"}
+    rows = []
+    for (order, label), kinds in sorted(areas.items(), key=lambda kv: kv[0]):
+        cells = []
+        for kind in ("compliance", "quality", "deep"):
+            gs = kinds.get(kind)
+            if not gs:
+                continue
+            mean = sum(gs) / len(gs)
+            cells.append(
+                f'<div style="margin:2px 0;"><span style="display:inline-block;width:92px;'
+                f'font-size:12px;color:{_C["muted"]};">{kind_label[kind]} ({len(gs)})</span>'
+                f'{bar(mean)}</div>')
+        rows.append(
+            f'<div style="padding:8px 0;border-bottom:1px solid {_C["line"]};">'
+            f'<div style="font-weight:600;color:{_C["ink"]};margin-bottom:2px;">'
+            f'{html.escape(label)}</div>{"".join(cells)}</div>')
+
+    # ---- grade distribution ----
+    graded = [_grade(r) for r in check_results if _grade(r) is not None]
+    bins = [(90, "90-100"), (80, "80-89"), (70, "70-79"), (60, "60-69"),
+            (50, "50-59"), (0, "0-49")]
+    counts = []
+    for lo, lbl in bins:
+        hi = 101 if lo == 90 else lo + 10
+        counts.append((lbl, sum(1 for g in graded if lo <= g < hi),
+                       "PASS" if lo >= 70 else "WARNING" if lo >= 60 else "FAIL"))
+    peak = max((n for _, n, _ in counts), default=1) or 1
+    dist = "".join(
+        f'<div style="margin:3px 0;"><span style="display:inline-block;width:56px;'
+        f'font-size:12px;color:{_C["muted"]};">{lbl}</span>'
+        f'<span style="display:inline-block;vertical-align:middle;height:10px;'
+        f'width:{max(4, int(180 * n / peak))}px;border-radius:4px;'
+        f'background:{_C[st]};"></span>'
+        f'<span style="font-size:12px;color:{_C["ink"]};margin-left:6px;">{n}</span></div>'
+        for lbl, n, st in counts)
+
+    return (
+        f'<div style="background:{_C["surface"]};color:{_C["ink"]};'
+        f'border:1px solid {_C["line"]};border-radius:10px;padding:18px 20px;'
+        f'max-width:880px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;'
+        f'margin-top:10px;">'
+        f'<div style="font-size:15px;font-weight:700;">📈 Trends across the study</div>'
+        f'<div style="display:flex;gap:28px;flex-wrap:wrap;margin-top:10px;">'
+        f'<div style="flex:2;min-width:320px;"><div style="font-size:13px;'
+        f'font-weight:600;color:{_C["muted"]};margin-bottom:4px;">Where the paper is '
+        f'strong vs weak, by chapter and check type</div>{"".join(rows)}</div>'
+        f'<div style="flex:1;min-width:220px;"><div style="font-size:13px;'
+        f'font-weight:600;color:{_C["muted"]};margin-bottom:4px;">How the '
+        f'{len(graded)} check grades are distributed</div>{dist}</div>'
+        f'</div></div>')

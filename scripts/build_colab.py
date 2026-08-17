@@ -288,13 +288,15 @@ except ImportError:                       # not on Colab — VS Code / Jupyter
     assert os.path.exists(draft_path), f"File not found: {draft_path}"
 
 print(f"\\n✅ Draft ready: {draft_path}")"""),
-        md("""## Step 4 · Do you have a handbook? *(optional)*
+        md("""## Step 4 · The rubric
 
-**No → skip this cell.** The built-in generic doctoral rubric is used.
+**Default: the Marymount Cybersecurity DSc handbook** — bundled, nothing to upload. Just run the cell.
 
-**Yes →** pick `upload-pdf` and upload it (parsed once with the LLM, ~a minute)""" + ("""; Marymount Cybersecurity DSc students can pick `marymount-dsc` — it's bundled, nothing to upload.""" if standalone else ".")),
+Other universities: pick `generic` (works for any dissertation) or `upload-pdf` to grade against your own handbook (parsed once with the LLM, ~a minute).""" if standalone else """## Step 4 · The rubric *(optional)*
+
+**Default: the generic doctoral rubric** — just run the cell. Or pick `upload-pdf` to grade against your own university handbook (parsed once with the LLM, ~a minute)."""),
         code(("""#@title Pick rubric { display-mode: "form" }
-RUBRIC = "generic" #@param ["generic", "marymount-dsc", "upload-pdf"]
+RUBRIC = "marymount-dsc" #@param ["marymount-dsc", "generic", "upload-pdf"]
 """ if standalone else """#@title Pick rubric { display-mode: "form" }
 RUBRIC = "generic" #@param ["generic", "upload-pdf"]
 """) + """
@@ -354,7 +356,16 @@ print(f"CSV preview — {len(df)} checks (full table in the downloaded file):")
 display(df.head(25))
 
 display(Markdown(Path(report_path).read_text(encoding="utf-8")))"""),
-        md("""## Step 6 · Download & iterate
+        md("""## Step 6 · Explore the trends
+
+Re-runnable any time after Step 5 — the report card again, plus **trend views**: where the paper is strong vs weak by chapter and check type, and how all the check grades are distributed."""),
+        code("""#@title Visualize results { display-mode: "form" }
+from disscheck.reporting.html_report import render_dashboard_html, render_trends_html
+from IPython.display import HTML, display
+
+display(HTML(render_dashboard_html(result, feedback_items)))
+display(HTML(render_trends_html(result, feedback_items)))"""),
+        md("""## Step 7 · Download & iterate
 
 - **`<your-paper>.report.md`** — the readable report, for editors/advisors.
 - **`<your-paper>.results.csv`** — every check as a spreadsheet row; opens in Excel/Google Sheets.
