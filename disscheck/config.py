@@ -157,6 +157,12 @@ class Config:
     # --- max characters of section text sent to the LLM per call ---
     max_section_chars: int = 30000
 
+    # --- minimum seconds between LLM calls (0 = no throttle) ---
+    # Free-tier Gemini keys cap requests per minute (~10 RPM on flash models);
+    # ~6.5s pacing keeps a full ~200-call review under that cap instead of
+    # burning 429 retries. Env: DISSCHECK_MIN_CALL_INTERVAL.
+    min_call_interval: float = 0.0
+
     # --- reasoning / "thinking" effort ---
     # None  -> use each call site's built-in default budget (current behavior).
     # 0     -> disable extended thinking entirely (a "low/off" variant).
@@ -204,9 +210,11 @@ class Config:
                 models[key] = replace(base, model_id=override_id)
 
         thinking_env = os.environ.get("DISSCHECK_THINKING_BUDGET")
+        interval_env = os.environ.get("DISSCHECK_MIN_CALL_INTERVAL")
         cfg = cls(
             model=os.environ.get("DISSCHECK_MODEL", DEFAULT_MODEL),
             models=models,
+            min_call_interval=float(interval_env) if interval_env not in (None, "") else 0.0,
             program_name=os.environ.get("DISSCHECK_PROGRAM_NAME", cls.program_name),
             university_name=os.environ.get("DISSCHECK_UNIVERSITY_NAME", cls.university_name),
             field_name=os.environ.get("DISSCHECK_FIELD_NAME", cls.field_name),

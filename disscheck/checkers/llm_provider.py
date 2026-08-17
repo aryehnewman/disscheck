@@ -15,6 +15,8 @@ provider's original behavior:
 from __future__ import annotations
 
 import os
+import re
+import time
 from typing import Optional
 
 from ..config import Config, ModelSpec
@@ -22,6 +24,11 @@ from ..config import Config, ModelSpec
 
 class LLMProvider:
     """Wraps a single provider/model and exposes a uniform ``complete`` call."""
+
+    # Backoff schedule (seconds) for rate-limit (429/quota) errors. Free-tier
+    # Gemini keys cap requests per MINUTE, so waiting out the window and
+    # retrying usually succeeds; daily-quota exhaustion won't, hence the cap.
+    _RATE_BACKOFF = (15, 30, 60, 120)
 
     def __init__(self, model_key: Optional[str] = None,
                  config: Optional[Config] = None, api_key: Optional[str] = None):
@@ -32,6 +39,12 @@ class LLMProvider:
         self.model_id = self.spec.model_id
         self.env_key = self.spec.env_key
         self.client = None
+        # Minimum seconds between calls (0 = no throttle). Lets free-tier keys
+        # pace a ~200-call run under their requests-per-minute cap instead of
+        # slamming into 429s. Config field; DISSCHECK_MIN_CALL_INTERVAL env.
+        self.min_call_interval = float(
+            getattr(self.config, "min_call_interval", 0.0) or 0.0)
+        self._last_call = 0.0
         self._init_client(api_key)
 
     # ------------------------------------------------------------------
@@ -82,6 +95,37 @@ class LLMProvider:
         if not self.client:
             return None
 
+        # Pace calls for rate-limited (free-tier) keys.
+        if self.min_call_interval > 0:
+            wait = self.min_call_interval - (time.monotonic() - self._last_call)
+            if wait > 0:
+                time.sleep(wait)
+
+        for attempt in range(len(self._RATE_BACKOFF) + 1):
+            self._last_call = time.monotonic()
+            result = self._complete_once(system_prompt, user_prompt, temperature,
+                                         max_tokens, json_mode, thinking_budget)
+            if not isinstance(result, Exception):
+                return result
+            msg = str(result)
+            rate_limited = ("429" in msg or "quota" in msg.lower()
+                            or "rate limit" in msg.lower()
+                            or "ResourceExhausted" in type(result).__name__)
+            if not rate_limited or attempt >= len(self._RATE_BACKOFF):
+                print(f"LLM call error ({self.provider}): {msg}")
+                return None
+            # Honor the server-suggested delay when present, else back off.
+            m = re.search(r"retry_delay\D*(\d+)", msg)
+            delay = max(int(m.group(1)) + 1 if m else 0, self._RATE_BACKOFF[attempt])
+            print(f"  ⏳ rate-limited ({self.provider}); retrying in {delay}s "
+                  f"(attempt {attempt + 1}/{len(self._RATE_BACKOFF)})")
+            time.sleep(delay)
+        return None
+
+    def _complete_once(self, system_prompt, user_prompt, temperature,
+                       max_tokens, json_mode, thinking_budget):
+        """One raw call. Returns the text (or None) on success, or the caught
+        exception object so the retry loop can classify it."""
         try:
             if self.provider == "openai":
                 response = self.client.chat.completions.create(
@@ -138,7 +182,6 @@ class LLMProvider:
                 return response.text.strip()
 
         except Exception as e:  # noqa: BLE001
-            print(f"LLM call error ({self.provider}): {e}")
-            return None
+            return e
 
         return None

@@ -118,7 +118,7 @@ Each score gets a **PASS / WARN / FAIL** band, every failed check comes with a c
 2. **One LLM API key** — a **free Google Gemini key** works (Step 2 walks you through it, ~1 minute).
 
 ### How to run
-Run each cell top to bottom with ▶ or `Shift+Enter`. A full dissertation takes **~15–25 minutes**; progress prints as it goes, so you can watch it read.
+Run each cell top to bottom with ▶ or `Shift+Enter`. A full dissertation takes **~40–60 minutes on a free key** (the notebook paces itself under the free-tier rate limit) or **~15–25 minutes** with a billed key on the pro model; progress prints as it goes, so you can watch it read.
 
 > **Privacy:** your paper's text is sent to the LLM provider you pick (Google / OpenAI / Anthropic) — that's how the review works. This notebook itself stores nothing; your PDF and key live only in your temporary session and are discarded when it closes. Results are graded by an LLM: treat them as a demanding pre-submission review, not an official verdict, and expect a few points of run-to-run variation.
 
@@ -171,7 +171,7 @@ Pick **one** provider and paste its key — you only need one.
 | `claude` | https://console.anthropic.com/settings/keys | Paid |
 | `chatgpt` | https://platform.openai.com/api-keys | Paid |
 
-**Using Gemini?** Pick the variant to match your key: **free-tier keys can only use the `flash` models** — the default `gemini-3.1-pro-preview` gives the best reviews but requires a key with billing enabled. The cell below tests your key against your chosen model and tells you immediately if the combination won't work (so you don't find out 20 minutes into the review).
+**The default setup is 100% free**: a free Gemini key + the default `gemini-3.5-flash` model. Free keys are rate-limited (about 10 requests/minute), so the notebook automatically paces the review to stay under the limit — the run takes longer, but costs nothing. If your key has billing enabled, switch to `gemini-3.1-pro-preview` for the strongest reviews at full speed. (Free-tier keys **cannot** use the pro model at all — Google sets its free-tier quota to zero — and the cell below tests your exact key + model combination so a mismatch fails here with the fix, not 20 minutes into the review.)
 
 ### 🔑 Getting a free Google Gemini key (~1 minute)
 
@@ -185,8 +185,8 @@ Pick **one** provider and paste its key — you only need one.
 > **Note:** the free Gemini tier has rate limits — fine for one paper at a time; a full review just takes a bit longer if it has to wait out a limit."""),
         code("""#@title Set model + API key { display-mode: "form" }
 MODEL = "gemini" #@param ["gemini", "claude", "chatgpt"]
-#@markdown For Gemini: `pro` = best quality (needs billing) · `flash` = works on the **free tier**
-GEMINI_MODEL = "gemini-3.1-pro-preview" #@param ["gemini-3.1-pro-preview", "gemini-3.5-flash", "gemini-flash-latest"]
+#@markdown For Gemini: `flash` (default) works on the **free tier** · `pro` = best quality, needs billing
+GEMINI_MODEL = "gemini-3.5-flash" #@param ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.1-pro-preview"]
 
 import os
 from getpass import getpass
@@ -196,6 +196,9 @@ ENV_KEY = {"gemini": "GOOGLE_API_KEY",
            "chatgpt": "OPENAI_API_KEY"}[MODEL]
 if MODEL == "gemini":
     os.environ["DISSCHECK_MODEL_ID_GEMINI"] = GEMINI_MODEL
+    # Free-tier keys allow ~10 requests/min: pace the ~200-call review to
+    # glide under that instead of burning 429 retries. Paid pro = no throttle.
+    os.environ["DISSCHECK_MIN_CALL_INTERVAL"] = "6.5" if "flash" in GEMINI_MODEL else "0"
 
 # Use an already-set env var or a Colab Secret if present; otherwise prompt.
 key = os.environ.get(ENV_KEY)
@@ -300,7 +303,7 @@ else:
 
 This runs the complete pipeline on your **whole paper**: per-chapter compliance, general quality (grammar, citations, clarity, style), the **committee-chair review**, the **whole-document defense-readiness and rigor reviews** (research gap, contribution, rival explanations, practical utility, durability, independent-research capability, …), and scoring into three verdicts.
 
-⏱️ Expect ~15–25 minutes for a full dissertation — progress prints as it goes. When it finishes, the report is rendered right below and also saved to a Markdown (`.md`) file you can download in Step 6."""),
+⏱️ Expect ~40–60 minutes on a free-tier key (paced under the rate limit; ⏳ lines are normal) or ~15–25 minutes on a billed pro key — progress prints as it goes. When it finishes, the report is rendered right below and also saved to a Markdown (`.md`) file you can download in Step 6."""),
         code("""#@title Run the full review { display-mode: "form" }
 from pathlib import Path
 from disscheck import Config, Evaluator
@@ -358,6 +361,7 @@ except ImportError:                       # not on Colab — files are local
   ```python
   result, feedback_items, requirements = evaluator.run(draft_path, chapters=[1, 2, 3])
   ```
+- **Free-tier daily quota** — a full review makes ~200 requests; free Gemini keys also carry a per-day cap. If quota errors pile up near the end of a run, the day's allowance is spent — wait for the daily reset (midnight Pacific) or use a second free key, and re-run.
 - **Results vary run to run** — LLM judgments aren't deterministic. For anything high-stakes, run more than once or compare models, and treat the deep-review grades as a demanding target, not a pass/fail bar."""),
     ]
 

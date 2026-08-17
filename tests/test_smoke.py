@@ -734,3 +734,55 @@ def test_pdf_loader_on_sample_pdf():
     loader = PDFContentLoader(str(pdf))
     assert loader.get_page_count() > 0
     assert len(loader.get_full_text()) > 100
+
+
+def test_llm_provider_rate_limit_retry():
+    # 429/quota errors back off and retry (free-tier keys cap requests per
+    # minute); other errors fail immediately without retries.
+    from disscheck.checkers.llm_provider import LLMProvider
+
+    def bare_provider():
+        prov = LLMProvider.__new__(LLMProvider)
+        prov.config = Config()
+        prov.provider = "google"
+        prov.client = object()
+        prov.min_call_interval = 0.0
+        prov._last_call = 0.0
+        prov._RATE_BACKOFF = (0.01, 0.01)      # fast backoff for the test
+        return prov
+
+    prov = bare_provider()
+    calls = {"n": 0}
+    def flaky(*a, **k):
+        calls["n"] += 1
+        return RuntimeError("429 You exceeded your current quota") if calls["n"] < 3 else "ok"
+    prov._complete_once = flaky
+    assert prov.complete("s", "u") == "ok"
+    assert calls["n"] == 3
+
+    prov = bare_provider()
+    calls = {"n": 0}
+    def hard_fail(*a, **k):
+        calls["n"] += 1
+        return ValueError("some non-rate-limit failure")
+    prov._complete_once = hard_fail
+    assert prov.complete("s", "u") is None
+    assert calls["n"] == 1                     # no retries for non-429 errors
+
+    # Server-suggested retry_delay is honored over the schedule floor.
+    prov = bare_provider()
+    prov._RATE_BACKOFF = (0.0,)
+    seen = {"delay": None}
+    import disscheck.checkers.llm_provider as lp
+    orig_sleep = lp.time.sleep
+    lp.time.sleep = lambda d: seen.__setitem__("delay", d)
+    try:
+        calls = {"n": 0}
+        def with_delay(*a, **k):
+            calls["n"] += 1
+            return RuntimeError("429 quota retry_delay { seconds: 3 }") if calls["n"] == 1 else "ok"
+        prov._complete_once = with_delay
+        assert prov.complete("s", "u") == "ok"
+        assert seen["delay"] == 4              # server delay + 1
+    finally:
+        lp.time.sleep = orig_sleep
