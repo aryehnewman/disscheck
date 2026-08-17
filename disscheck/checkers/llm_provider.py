@@ -29,6 +29,8 @@ class LLMProvider:
     # Gemini keys cap requests per MINUTE, so waiting out the window and
     # retrying usually succeeds; daily-quota exhaustion won't, hence the cap.
     _RATE_BACKOFF = (15, 30, 60, 120)
+    # Shorter fuse for transient 5xx / "model overloaded" server blips.
+    _TRANSIENT_BACKOFF = (5, 10, 20, 40)
 
     def __init__(self, model_key: Optional[str] = None,
                  config: Optional[Config] = None, api_key: Optional[str] = None):
@@ -108,16 +110,29 @@ class LLMProvider:
             if not isinstance(result, Exception):
                 return result
             msg = str(result)
-            rate_limited = ("429" in msg or "quota" in msg.lower()
-                            or "rate limit" in msg.lower()
-                            or "ResourceExhausted" in type(result).__name__)
-            if not rate_limited or attempt >= len(self._RATE_BACKOFF):
+            low = msg.lower()
+            exc_name = type(result).__name__
+            rate_limited = ("429" in msg or "quota" in low or "rate limit" in low
+                            or "ResourceExhausted" in exc_name)
+            # 5xx / "model overloaded" are transient server-side blips (brand-new
+            # models hit them often) -- retry those too, on a shorter fuse.
+            transient = (any(c in msg for c in ("500 ", "502 ", "503", "504"))
+                         or "overloaded" in low or "service unavailable" in low
+                         or "try again later" in low
+                         or exc_name in ("ServiceUnavailable", "InternalServerError",
+                                         "DeadlineExceeded", "APIConnectionError"))
+            if not (rate_limited or transient) or attempt >= len(self._RATE_BACKOFF):
                 print(f"LLM call error ({self.provider}): {msg}")
                 return None
-            # Honor the server-suggested delay when present, else back off.
-            m = re.search(r"retry_delay\D*(\d+)", msg)
-            delay = max(int(m.group(1)) + 1 if m else 0, self._RATE_BACKOFF[attempt])
-            print(f"  ⏳ rate-limited ({self.provider}); retrying in {delay}s "
+            if rate_limited:
+                # Honor the server-suggested delay when present, else back off.
+                m = re.search(r"retry_delay\D*(\d+)", msg)
+                delay = max(int(m.group(1)) + 1 if m else 0, self._RATE_BACKOFF[attempt])
+                reason = "rate-limited"
+            else:
+                delay = self._TRANSIENT_BACKOFF[attempt]
+                reason = "server busy (5xx)"
+            print(f"  ⏳ {reason} ({self.provider}); retrying in {delay}s "
                   f"(attempt {attempt + 1}/{len(self._RATE_BACKOFF)})")
             time.sleep(delay)
         return None

@@ -760,6 +760,17 @@ def test_llm_provider_rate_limit_retry():
     assert prov.complete("s", "u") == "ok"
     assert calls["n"] == 3
 
+    # 503 / "model overloaded" server blips also retry, on the shorter fuse.
+    prov = bare_provider()
+    prov._TRANSIENT_BACKOFF = (0.01, 0.01)
+    calls = {"n": 0}
+    def overloaded(*a, **k):
+        calls["n"] += 1
+        return RuntimeError("503 The model is overloaded. Please try again later.") if calls["n"] < 2 else "ok"
+    prov._complete_once = overloaded
+    assert prov.complete("s", "u") == "ok"
+    assert calls["n"] == 2
+
     prov = bare_provider()
     calls = {"n": 0}
     def hard_fail(*a, **k):
