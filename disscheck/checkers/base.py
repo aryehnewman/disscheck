@@ -282,9 +282,12 @@ class PDFContentLoader:
         if self._pages is not None:
             return
         try:
-            import fitz  # PyMuPDF
+            import pymupdf as fitz  # >=1.24 name; `import fitz` warns deprecated
         except ImportError:
-            raise ImportError("PyMuPDF is required. Install with: pip install pymupdf")
+            try:
+                import fitz  # older PyMuPDF
+            except ImportError:
+                raise ImportError("PyMuPDF is required. Install with: pip install pymupdf")
 
         self._pages = []
         doc = fitz.open(self.pdf_path)
