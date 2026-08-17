@@ -229,9 +229,10 @@ class Config:
 
 # Import module name for each provider's SDK.
 _PROVIDER_SDK = {
-    "openai": "openai",
-    "anthropic": "anthropic",
-    "google": "google.generativeai",
+    "openai": ("openai",),
+    "anthropic": ("anthropic",),
+    # Current SDK first; the EOL'd google-generativeai kept as fallback.
+    "google": ("google.genai", "google.generativeai"),
 }
 
 
@@ -247,15 +248,19 @@ def get_available_providers(config: Optional[Config] = None) -> Dict[str, bool]:
     sdk_ok: Dict[str, bool] = {}
     available: Dict[str, bool] = {}
     for key, spec in config.models.items():
-        module = _PROVIDER_SDK.get(spec.provider)
-        if module is None:
+        modules = _PROVIDER_SDK.get(spec.provider)
+        if not modules:
             available[key] = False
             continue
-        if module not in sdk_ok:
-            try:
-                importlib.import_module(module)
-                sdk_ok[module] = True
-            except ImportError:
-                sdk_ok[module] = False
-        available[key] = bool(sdk_ok[module] and os.environ.get(spec.env_key))
+        for module in modules:
+            if module not in sdk_ok:
+                try:
+                    importlib.import_module(module)
+                    sdk_ok[module] = True
+                except ImportError:
+                    sdk_ok[module] = False
+            if sdk_ok[module]:
+                break
+        available[key] = bool(any(sdk_ok.get(m) for m in modules)
+                              and os.environ.get(spec.env_key))
     return available

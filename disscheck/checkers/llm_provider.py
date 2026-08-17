@@ -69,11 +69,19 @@ class LLMProvider:
                 if key:
                     self.client = Anthropic(api_key=key)
             elif self.provider == "google":
-                import google.generativeai as genai
                 key = api_key or os.environ.get(self.env_key)
                 if key:
-                    genai.configure(api_key=key)
-                    self.client = genai.GenerativeModel(self.model_id)
+                    try:
+                        from google import genai as google_genai  # current SDK
+                        self.client = google_genai.Client(api_key=key)
+                        self._google_sdk = "genai"
+                    except ImportError:
+                        # google-generativeai is EOL'd; kept as a fallback for
+                        # environments that still have only the old package.
+                        import google.generativeai as legacy_genai
+                        legacy_genai.configure(api_key=key)
+                        self.client = legacy_genai.GenerativeModel(self.model_id)
+                        self._google_sdk = "legacy"
         except Exception as e:  # noqa: BLE001 - surface init failures, keep running
             print(f"Failed to initialize {self.provider} client: {e}")
             self.client = None
@@ -191,9 +199,15 @@ class LLMProvider:
                 }
                 if json_mode:
                     gen_config["response_mime_type"] = "application/json"
-                response = self.client.generate_content(
-                    full_prompt, generation_config=gen_config
-                )
+                if getattr(self, "_google_sdk", "") == "genai":
+                    response = self.client.models.generate_content(
+                        model=self.model_id, contents=full_prompt,
+                        config=gen_config,
+                    )
+                else:
+                    response = self.client.generate_content(
+                        full_prompt, generation_config=gen_config
+                    )
                 return response.text.strip()
 
         except Exception as e:  # noqa: BLE001

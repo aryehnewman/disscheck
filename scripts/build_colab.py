@@ -33,7 +33,7 @@ BUNDLED_HANDBOOK_DST = "bundled/marymount_dsc_handbook.requirements.json"
 # Colab dependencies. Version floors mirror requirements.txt; openpyxl is a
 # scripts-only dependency and is deliberately excluded.
 PIP_DEPS = ("pymupdf>=1.24.0", "python-dotenv>=1.0.0", "openai>=1.0.0",
-            "anthropic>=0.20.0", "google-generativeai>=0.5.0")
+            "anthropic>=0.20.0", "google-genai>=1.0.0")
 
 
 def build_payload() -> str:
@@ -246,10 +246,9 @@ os.environ[ENV_KEY] = key.strip()
 # fix instead of 20 minutes into the review.
 try:
     if MODEL == "gemini":
-        import google.generativeai as genai
-        genai.configure(api_key=os.environ[ENV_KEY])
-        genai.GenerativeModel(GEMINI_MODEL).generate_content(
-            "ok", generation_config={"max_output_tokens": 1})
+        from google import genai
+        genai.Client(api_key=os.environ[ENV_KEY]).models.generate_content(
+            model=GEMINI_MODEL, contents="ok", config={"max_output_tokens": 1})
         chosen = GEMINI_MODEL
     elif MODEL == "claude":
         import anthropic
