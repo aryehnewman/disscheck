@@ -350,15 +350,17 @@ class Scorer:
             # axis machinery consistently WORSENED agreement with the human
             # anchor grades; the whole-doc mean ranked every anchor pair
             # correctly. Axes stay reported as diagnostic structure.
+            deep_n = None
             if getattr(self.config, "deep_aggregation", "wholedoc_mean") == "wholedoc_mean":
                 wd = self._wholedoc_grades()
                 if wd:
                     deep_score = round(sum(wd) / len(wd), 1)
+                    deep_n = len(wd)
                     # Opt-in soundness gates cap this grade the same way they
                     # cap the axis composite.
                     if cap is not None and deep_score > cap:
                         deep_score = round(float(cap), 1)
-            scores = self._build_scores(buckets, deep_score)
+            scores = self._build_scores(buckets, deep_score, deep_n)
             readiness = buckets["compliance"]["grade"]
             divergence = self._divergence(buckets)
             # overall_grade is kept ONLY as a legacy scalar (= the deep score);
@@ -545,7 +547,9 @@ class Scorer:
         for r in quality_items:
             parts = r.rule.split(":")
             category = (parts[-1] if len(parts) >= 2 else r.rule).strip().lower().replace(" ", "_")
-            grade = r.details.get("grade", 0) if r.details else 0
+            # None (not 0) for grade-less checks -- an N/A dimension must not
+            # read as the worst possible score downstream.
+            grade = r.details.get("grade") if r.details else None
             scores[category] = {"status": r.status.value, "grade": grade, "message": r.message}
         return scores
 
@@ -606,7 +610,8 @@ class Scorer:
                        strengths=self._strengths())
 
     def _build_scores(self, buckets: Dict[str, Dict],
-                      deep_score: Optional[float]) -> Dict[str, Dict]:
+                      deep_score: Optional[float],
+                      deep_n: Optional[int] = None) -> Dict[str, Dict]:
         """The three reported scores: compliance / quality / deep, each banded
         on its own. deep's grade is the axis composite; compliance and quality
         are their buckets' weighted means. No single roll-up is computed."""
@@ -615,7 +620,9 @@ class Scorer:
             g = buckets[b]["grade"]
             scores[b] = {"grade": g, "status": self._band_status(g),
                          "n_checks": buckets[b]["n_checks"]}
-        deep_n = buckets["deep"]["n_checks"]
+        # n_checks reports the denominator of the grade actually shown: the
+        # whole-document check count under wholedoc_mean, else the bucket's.
+        deep_n = deep_n if deep_n is not None else buckets["deep"]["n_checks"]
         scores["deep"] = {"grade": deep_score if deep_n else None,
                           "status": self._band_status(deep_score) if deep_n else "N/A",
                           "n_checks": deep_n}
@@ -637,7 +644,7 @@ class Scorer:
             s = scores.get(name, {})
             if s.get("grade") is None:
                 continue
-            line = f"{name} {s['grade']:.0f} ({s['status']})"
+            line = f"{name} {s['grade']:.1f} ({s['status']})"
             if name == "deep":
                 detail = " · ".join(f"{c} {axes[c]['grade']:.0f}"
                                     for c in CONSTRUCT_CLASSES
@@ -690,7 +697,9 @@ def print_evaluation(result: EvaluationResult):
         _qi = {"PASS": "✅", "WARNING": "⚠️", "WARN": "⚠️", "FAIL": "❌"}
         for category, data in result.quality_scores.items():
             st = data.get("status", "UNKNOWN")
-            print(f"  {_qi.get(st, '•')} {category}: {data.get('grade', 0)}/100")
+            g = data.get("grade")
+            print(f"  {_qi.get(st, '•')} {category}: "
+                  f"{'n/a' if g is None else f'{g}/100'}")
 
     if result.buckets:
         print(f"\n{'-' * 70}\nBUCKET SCORES (each pass/fail on its own)\n{'-' * 70}")

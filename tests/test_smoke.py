@@ -154,14 +154,15 @@ def test_bucket_scoring():
     assert res_b.axes["soundness"]["grade"] is None       # no soundness checks ran
     assert res_b.scores["compliance"] == {"grade": 65.0, "status": "WARN", "n_checks": 2}
     assert res_b.scores["quality"] == {"grade": 80.0, "status": "PASS", "n_checks": 1}
-    assert res_b.scores["deep"] == {"grade": 90.0, "status": "PASS", "n_checks": 2}
+    # n_checks = the wholedoc denominator (1 check), not the bucket count (2).
+    assert res_b.scores["deep"] == {"grade": 90.0, "status": "PASS", "n_checks": 1}
     # The axis composite remains available by opting out of the wholedoc mean:
     # (.3*90 + .2*75)/.5 = 84 over the axes that ran, weights renormalized.
     res_ax = Scorer(results, config=Config(deep_aggregation="axes")).compute()
     assert res_ax.scores["deep"]["grade"] == 84.0
     # verdict.status is only the exit-code roll-up: worst band of the three.
     assert res_b.verdict.status == "WARN"
-    assert "compliance 65 (WARN)" in res_b.verdict.summary
+    assert "compliance 65.0 (WARN)" in res_b.verdict.summary
     assert res_b.overall_grade == 90.0                    # legacy scalar = deep score
     assert res_b.submission_readiness == 65.0             # = compliance bucket grade
 

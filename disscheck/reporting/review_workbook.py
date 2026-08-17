@@ -55,6 +55,12 @@ _CATEGORY = {
     "Object of Study":            "Object of study",
     "Focus & Relevance":          "Relevance",
     "Field Alignment":            "Field fit",
+    "Problem Prioritization":     "Prioritization",
+    "Practical Utility":          "Utility",
+    "Durability":                 "Durability",
+    "Buildability":               "Buildability",
+    "Analytical Depth":           "Analytical depth",
+    "Rival Explanations":         "Rival explanations",
 }
 # Whole-document dimensions (judged once, not per chapter): the
 # defense-readiness and research-rigor reviews.
@@ -62,6 +68,8 @@ _WHOLE_DOC = {"Research Gap", "Contribution Fills Gap", "Contribution Significan
               "Coherence (Golden Thread)", "Claims Supported by Evidence",
               "Limitations & Validity", "Object of Study", "Focus & Relevance",
               "Field Alignment",
+              "Problem Prioritization", "Practical Utility", "Durability",
+              "Buildability", "Analytical Depth", "Rival Explanations",
               "Statistical Soundness", "Sample Adequacy", "Internal Validity",
               "Construct Validity", "Generalizability", "Novelty vs Prior Work",
               "Research Questions Answered", "Feasibility & Reproducibility"}
@@ -74,6 +82,8 @@ _ORDER = ["Compliance", "Grammar", "Citations", "Clarity", "Terminology",
           "Research gap", "Contribution vs RQ", "Significance",
           "Coherence", "Evidence", "Limitations",
           "Object of study", "Relevance", "Field fit",
+          "Prioritization", "Utility", "Durability", "Buildability",
+          "Analytical depth", "Rival explanations",
           "Statistical soundness", "Sample adequacy", "Internal validity",
           "Construct validity", "Generalizability", "Novelty", "RQ answers",
           "Feasibility"]
