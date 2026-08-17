@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Build the self-contained Colab notebook (disscheck_colab_standalone.ipynb).
+Build the self-contained Colab notebook (disscheck_colab.ipynb).
 
 The standalone notebook embeds the ENTIRE disscheck package (plus the bundled
 Marymount DSc handbook requirements) as a base64 zip inside its install cell,
@@ -22,7 +22,7 @@ from datetime import datetime
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-OUT = REPO / "disscheck_colab_standalone.ipynb"
+OUT = REPO / "disscheck_colab.ipynb"
 
 # The bundled handbook ships under this name inside the payload zip; the
 # notebook's Step 4 dropdown points at it.
@@ -94,7 +94,7 @@ def build_notebook(payload: str, variant: str = "standalone") -> dict:
     selfcontained_note = (
         f"**Self-contained:** the entire tool ships inside this notebook, stored invisibly in its metadata (build {stamp}) — no GitHub, no installs beyond pip dependencies."
         if standalone else
-        f"**Straight from the repo:** this notebook installs disscheck from GitHub (build {stamp}). Prefer a zero-install copy you can hand to anyone? Use `disscheck_colab_standalone.ipynb`, which ships the whole tool inside the notebook file.")
+        f"**Straight from the repo:** this notebook installs disscheck from GitHub (build {stamp}).")
 
     cells = [
         md(f"""# 📄 disscheck — a full committee-style review of your dissertation, in ~20 minutes
@@ -412,17 +412,15 @@ except ImportError:                       # not on Colab — files are local
 
 
 def main():
+    # ONE canonical notebook: the self-contained variant, under the name the
+    # README badge points at. (A git-install variant can still be produced
+    # with build_notebook(None, "git") if it is ever wanted again.)
     payload = build_payload()
     nb = build_notebook(payload, "standalone")
     OUT.write_text(json.dumps(nb, ensure_ascii=False, indent=1),
                    encoding="utf-8")
     print(f"Wrote {OUT.name} ({OUT.stat().st_size / 1024:.0f} KB, "
           f"payload {len(payload) // 1024} KB base64)")
-    git_out = REPO / "disscheck_colab.ipynb"
-    nb_git = build_notebook(None, "git")
-    git_out.write_text(json.dumps(nb_git, ensure_ascii=False, indent=1),
-                       encoding="utf-8")
-    print(f"Wrote {git_out.name} ({git_out.stat().st_size / 1024:.0f} KB, git-install variant)")
 
 
 if __name__ == "__main__":
