@@ -228,7 +228,7 @@ if not key:
     except Exception:
         key = None
 if not key:
-    key = getpass(f"Paste your {ENV_KEY} (input hidden): ")
+    key = getpass(f"Paste your {ENV_KEY}, then press Enter — typing is hidden, so it will look blank: ")
 
 os.environ[ENV_KEY] = key.strip()
 
