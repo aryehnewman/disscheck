@@ -78,8 +78,23 @@ def code(source: str) -> dict:
             "execution_count": None, "source": source.splitlines(keepends=True)}
 
 
-def build_notebook(payload: str) -> dict:
+def build_notebook(payload: str, variant: str = "standalone") -> dict:
+    """Build one of the two notebook variants from the SAME cells.
+
+    variant="standalone": the tool ships embedded in the notebook metadata.
+    variant="git":        Step 1 pip-installs from GitHub instead (kept in
+                          sync automatically because everything else here is
+                          shared). The bundled-rubric option only exists in
+                          the standalone payload, so the git variant offers
+                          generic/upload only.
+    """
     stamp = version_stamp()
+    standalone = variant == "standalone"
+
+    selfcontained_note = (
+        f"**Self-contained:** the entire tool ships inside this notebook, stored invisibly in its metadata (build {stamp}) — no GitHub, no installs beyond pip dependencies."
+        if standalone else
+        f"**Straight from the repo:** this notebook installs disscheck from GitHub (build {stamp}). Prefer a zero-install copy you can hand to anyone? Use `disscheck_colab_standalone.ipynb`, which ships the whole tool inside the notebook file.")
 
     cells = [
         md(f"""# 📄 disscheck — a full committee-style review of your dissertation, in ~20 minutes
@@ -111,7 +126,7 @@ Upload your dissertation draft (PDF) and disscheck reads it the way a committee 
 
 Each score gets a **PASS / WARN / FAIL** band, every failed check comes with a concrete suggested action, and the run ends with verdict-level calls a committee would make: *would this pass a defense?*, *is it publishable?*, and *does it demonstrate independent research capability?* Results are shown inline and saved as a **Markdown report** and a **CSV** (one row per check — opens in Excel/Google Sheets).
 
-**Self-contained:** the entire tool ships inside this notebook, stored invisibly in its metadata (build {stamp}) — no GitHub, no installs beyond pip dependencies. Works in **Google Colab** and in a **local Jupyter kernel** (e.g. VS Code); the upload/download steps adapt automatically.
+{selfcontained_note} Works in **Google Colab** and in a **local Jupyter kernel** (e.g. VS Code); the upload/download steps adapt automatically.
 
 ### What you need
 1. **Your dissertation draft as a PDF** — compile LaTeX/Word to PDF first.
@@ -123,7 +138,8 @@ Run each cell top to bottom with ▶ or `Shift+Enter`. A **complete free review*
 > **Privacy:** your paper's text is sent to the LLM provider you pick (Google / OpenAI / Anthropic) — that's how the review works. This notebook itself stores nothing; your PDF and key live only in your temporary session and are discarded when it closes. Results are graded by an LLM: treat them as a demanding pre-submission review, not an official verdict, and expect a few points of run-to-run variation.
 
 ---"""),
-        md("## Step 1 · Unpack disscheck (no git needed)"),
+        md("## Step 1 · Unpack disscheck (no git needed)" if standalone
+           else "## Step 1 · Install disscheck"),
         code(f"""#@title Run to unpack disscheck (~1 min) {{ display-mode: "form" }}
 #@markdown Extracts the disscheck package that ships inside this notebook's metadata and installs its dependencies. Nothing is downloaded from GitHub.
 import base64, glob, io, json, os, subprocess, sys, tarfile
@@ -160,7 +176,11 @@ subprocess.check_call([sys.executable, "-m", "pip", "install", "-q",
                        *{list(PIP_DEPS)!r}])
 sys.path.insert(0, dest)
 import disscheck
-print("\\n✅ disscheck unpacked (build {stamp}). On to Step 2.")"""),
+print("\\n✅ disscheck unpacked (build {stamp}). On to Step 2.")""" if standalone else
+             f"""#@title Run to install disscheck (~1 min) {{ display-mode: "form" }}
+#@markdown Installs disscheck and its dependencies from GitHub (build {stamp}).
+%pip install -q "git+https://github.com/aryehnewman/disscheck.git@severity-grading"
+print("\\n✅ disscheck installed. On to Step 2.")"""),
         md("""## Step 2 · Choose a model and set your API key
 
 Pick **one** provider and paste its key — you only need one.
@@ -246,7 +266,7 @@ except Exception as e:
         raise SystemExit(
             "❌ Your key looks like a FREE-TIER key, which cannot use "
             f"{GEMINI_MODEL}.\\n   Fix: re-run this cell with GEMINI_MODEL set to "
-            "'gemini-3.5-flash' (free), or enable billing on your Google AI key.")
+            "'gemini-3.5-flash-lite' (free, full review), or enable billing on your Google AI key.")
     raise SystemExit(f"❌ Key check failed for {ENV_KEY} — paste it again. ({msg[:300]})")
 
 print(f"✅ Key verified — model '{MODEL}' ({chosen}) is ready.")"""),
@@ -279,10 +299,15 @@ print(f"\\n✅ Draft ready: {draft_path}")"""),
 
 - **generic** — the built-in generic doctoral rubric (Introduction → Literature Review → Methodology → Results → Discussion). Works for any dissertation.
 - **marymount-dsc** — the bundled Marymount University Cybersecurity DSc handbook requirements (already parsed; no upload, no extra LLM cost).
-- **upload-pdf** — upload your own university handbook PDF; disscheck parses it with the LLM the first time (an extra minute or so)."""),
-        code("""#@title Pick rubric { display-mode: "form" }
-RUBRIC = "generic" #@param ["generic", "marymount-dsc", "upload-pdf"]
+- **upload-pdf** — upload your own university handbook PDF; disscheck parses it with the LLM the first time (an extra minute or so).""" if standalone else """## Step 4 · Choose the rubric
 
+- **generic** — the built-in generic doctoral rubric (Introduction → Literature Review → Methodology → Results → Discussion). Works for any dissertation.
+- **upload-pdf** — upload your own university handbook PDF; disscheck parses it with the LLM the first time (an extra minute or so)."""),
+        code(("""#@title Pick rubric { display-mode: "form" }
+RUBRIC = "generic" #@param ["generic", "marymount-dsc", "upload-pdf"]
+""" if standalone else """#@title Pick rubric { display-mode: "form" }
+RUBRIC = "generic" #@param ["generic", "upload-pdf"]
+""") + """
 import os
 
 handbook_path = None
@@ -373,29 +398,31 @@ except ImportError:                       # not on Colab — files are local
 - **Results vary run to run** — LLM judgments aren't deterministic. For anything high-stakes, run more than once or compare models, and treat the deep-review grades as a demanding target, not a pass/fail bar."""),
     ]
 
-    return {
-        "nbformat": 4,
-        "nbformat_minor": 0,
-        "metadata": {
-            "colab": {"provenance": [], "collapsed_sections": []},
-            "kernelspec": {"name": "python3", "display_name": "Python 3"},
-            "language_info": {"name": "python"},
-            # The embedded package. Metadata is never rendered by notebook
-            # UIs, so this keeps the install cell readable; Colab and Jupyter
-            # both preserve unknown notebook-level metadata across saves.
-            "disscheck": {"payload": payload, "build": stamp},
-        },
-        "cells": cells,
+    meta = {
+        "colab": {"provenance": [], "collapsed_sections": []},
+        "kernelspec": {"name": "python3", "display_name": "Python 3"},
+        "language_info": {"name": "python"},
     }
+    if standalone:
+        # The embedded package. Metadata is never rendered by notebook
+        # UIs, so this keeps the install cell readable; Colab and Jupyter
+        # both preserve unknown notebook-level metadata across saves.
+        meta["disscheck"] = {"payload": payload, "build": stamp}
+    return {"nbformat": 4, "nbformat_minor": 0, "metadata": meta, "cells": cells}
 
 
 def main():
     payload = build_payload()
-    nb = build_notebook(payload)
+    nb = build_notebook(payload, "standalone")
     OUT.write_text(json.dumps(nb, ensure_ascii=False, indent=1),
                    encoding="utf-8")
-    size_kb = OUT.stat().st_size / 1024
-    print(f"Wrote {OUT.name} ({size_kb:.0f} KB, payload {len(payload) // 1024} KB base64)")
+    print(f"Wrote {OUT.name} ({OUT.stat().st_size / 1024:.0f} KB, "
+          f"payload {len(payload) // 1024} KB base64)")
+    git_out = REPO / "disscheck_colab.ipynb"
+    nb_git = build_notebook(None, "git")
+    git_out.write_text(json.dumps(nb_git, ensure_ascii=False, indent=1),
+                       encoding="utf-8")
+    print(f"Wrote {git_out.name} ({git_out.stat().st_size / 1024:.0f} KB, git-install variant)")
 
 
 if __name__ == "__main__":
