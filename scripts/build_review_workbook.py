@@ -37,6 +37,9 @@ def _summary(eval_path: Path):
         "overall_grade": data.get("overall_grade", ""),
         "verdict": (data.get("verdict") or {}).get("status", ""),
         "buckets": data.get("buckets", {}),
+        # The three REPORTED scores (compliance/quality/deep) -- what the
+        # Summary tab shows; buckets stay as diagnostic/fallback.
+        "scores": data.get("scores", {}),
     }
 
 

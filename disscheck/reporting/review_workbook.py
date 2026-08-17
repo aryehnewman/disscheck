@@ -240,8 +240,9 @@ def build_workbook(papers: List[Dict], out_path: str) -> str:
 
     # --- Summary tab ---
     ws = wb.create_sheet(_safe_sheet_name("Summary", used_names))
-    summary_cols = ["paper", "overall_grade", "verdict",
+    summary_cols = ["paper", "verdict",
                     "compliance", "quality", "deep",
+                    "deep bucket (diagnostic)",
                     "checks", "pass", "warn", "fail"]
     ws.append(summary_cols)
     for c in range(1, len(summary_cols) + 1):
@@ -255,13 +256,20 @@ def build_workbook(papers: List[Dict], out_path: str) -> str:
                 counts.get(_verdict(r.get("status", "")), 0) + 1
         s = p.get("summary", {})
         bk = s.get("buckets", {}) or {}
+        sc = s.get("scores", {}) or {}
 
-        def bg(name):
-            g = (bk.get(name) or {}).get("grade")
+        def grade(table, name):
+            g = (table.get(name) or {}).get("grade")
             return "" if g is None else g
 
-        ws.append([p["name"], s.get("overall_grade", ""), s.get("verdict", ""),
-                   bg("compliance"), bg("quality"), bg("deep"),
+        def reported(name):
+            # The REPORTED score; buckets only as a fallback for old evals.
+            g = grade(sc, name)
+            return g if g != "" else grade(bk, name)
+
+        ws.append([p["name"], s.get("verdict", ""),
+                   reported("compliance"), reported("quality"), reported("deep"),
+                   grade(bk, "deep"),
                    len(rows), counts["PASS"], counts["WARN"], counts["FAIL"]])
     for col, w in zip("ABCDEFGHIJ", [34, 13, 9, 11, 9, 8, 8, 7, 7, 7]):
         ws.column_dimensions[col].width = w
