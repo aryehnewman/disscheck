@@ -97,45 +97,47 @@ def build_notebook(payload: str, variant: str = "standalone") -> dict:
         f"**Straight from the repo:** this notebook installs disscheck from GitHub (build {stamp}).")
 
     cells = [
-        md(f"""# 📄 disscheck — a full committee-style review of your dissertation, in ~20 minutes
+        md(f"""# 🎓 Can an LLM Judge Your Dissertation?
 
-Upload your dissertation draft (PDF) and disscheck reads it the way a committee does — **~200 individual checks across five review passes** — then hands you three scores and a prioritized fix list.
+**disscheck** puts your dissertation in front of an LLM committee and tells you whether you're ready for defense.
 
-### What it actually does
+Upload your paper **as it currently stands**. It runs three kinds of checks:
+
+1. **📋 Handbook** — does it meet your university's requirements? *(optional — upload your handbook, or use the built-in rubric)*
+2. **✍️ Writing quality** — grammar, structure, APA/formatting, and the other writing dimensions.
+3. **🔬 Deep research** — is the contribution significant, and are there real problems underneath?
+
+You get **three scores and a visual report card right here in the notebook** — the feedback is yours to take or leave. Edit your paper, re-upload, run again.
+
+**All you need:** an API key (a free Gemini key works) · your PDF · optionally a handbook.
+
+<details><summary>📖 <b>How it works under the hood</b> (click to expand)</summary>
 
 ```
  your PDF ──▶ ① Handbook compliance   every required section & element, chapter by chapter (~130 checks)
               ② Writing quality      grammar · citations · clarity · contradictions · terminology (per chapter)
               ③ Committee review     originality · methodology · command of literature · rigor (per chapter)
-              ④ Defense readiness    the whole-document questions a committee actually decides on:
-                                     research gap · contribution · coherence · evidence · rival explanations ·
-                                     practical utility · durability · can others build on it?
-              ⑤ Research rigor       statistics · internal & construct validity · generalizability · feasibility
+              ④ Defense readiness    the whole-document questions a committee actually decides on
+              ⑤ Research rigor       statistics · validity · generalizability · feasibility
                         │
                         ▼
-              🎯 THREE SCORES + fix list + report
+              🎯 THREE SCORES + report card + fix list
 ```
-
-### What you get
 
 | Score | What it answers | How it's computed |
 |---|---|---|
-| **Compliance** | Does the draft meet your university's structural requirements? | mean over the handbook checks |
+| **Compliance** | Does the draft meet the structural requirements? | mean over the handbook checks |
 | **Quality** | Is the writing at doctoral standard? | mean over the writing dimensions |
-| **Deep** | Is this sound, significant research? | **average of the whole-document review** (passes ④+⑤) |
+| **Deep** | Is this sound, significant research? | average of the whole-document review (④+⑤) |
 
-Each score gets a **PASS / WARN / FAIL** band, every failed check comes with a concrete suggested action, and the run ends with verdict-level calls a committee would make: *would this pass a defense?*, *is it publishable?*, and *does it demonstrate independent research capability?* Results are shown inline and saved as a **Markdown report** and a **CSV** (one row per check — opens in Excel/Google Sheets).
+Each score gets a PASS / WARN / FAIL band, every failed check comes with a suggested action, and the run ends with verdict-level calls: *would this pass a defense?*, *is it publishable?*, *does it demonstrate independent research capability?*
 
-{selfcontained_note} Works in **Google Colab** and in a **local Jupyter kernel** (e.g. VS Code); the upload/download steps adapt automatically.
+{selfcontained_note} Works in Google Colab and local Jupyter (VS Code).
 
-### What you need
-1. **Your dissertation draft as a PDF** — compile LaTeX/Word to PDF first.
-2. **One LLM API key** — a **free Google Gemini key** works (Step 2 walks you through it, ~1 minute).
+⏱️ A complete **free** review (gemini-3.5-flash-lite) takes ~35–50 minutes; a billed key on the pro model ~15–25.
 
-### How to run
-Run each cell top to bottom with ▶ or `Shift+Enter`. A **complete free review** (gemini-3.5-flash-lite) takes **~35–50 minutes** — the notebook paces itself under the free-tier rate limit; a billed key on the pro model takes ~15–25 minutes. The default `gemini-3.7-flash` gives the best free quality but its 20-requests/day cap only covers a **sample** (roughly one section's checks) — switch to flash-lite for the whole paper. Progress prints as it goes, so you can watch it read.
-
-> **Privacy:** your paper's text is sent to the LLM provider you pick (Google / OpenAI / Anthropic) — that's how the review works. This notebook itself stores nothing; your PDF and key live only in your temporary session and are discarded when it closes. Results are graded by an LLM: treat them as a demanding pre-submission review, not an official verdict, and expect a few points of run-to-run variation.
+🔒 **Privacy:** your paper's text goes to the LLM provider you pick — that's how the review works. The notebook stores nothing; PDF and key live only in your temporary session. Results are LLM judgments: treat them as a demanding pre-submission review, not an official verdict, and expect a few points of run-to-run variation.
+</details>
 
 ---"""),
         md("## Step 1 · Unpack disscheck (no git needed)" if standalone
@@ -181,40 +183,29 @@ print("\\n✅ disscheck unpacked (build {stamp}). On to Step 2.")""" if standalo
 #@markdown Installs disscheck and its dependencies from GitHub (build {stamp}).
 %pip install -q "git+https://github.com/aryehnewman/disscheck.git@severity-grading"
 print("\\n✅ disscheck installed. On to Step 2.")"""),
-        md("""## Step 2 · Choose a model and set your API key
+        md("""## Step 2 · Your API key
 
-Pick **one** provider and paste its key — you only need one.
+**Free path:** get a Gemini key at **https://aistudio.google.com/apikey** (any Gmail, no credit card) → run the cell → paste it. Done.
 
-| Model | Get a key | Notes |
-|-------|-----------|-------|
-| `gemini` *(default)* | https://aistudio.google.com/apikey | **Free — no credit card needed** |
-| `claude` | https://console.anthropic.com/settings/keys | Paid |
-| `chatgpt` | https://platform.openai.com/api-keys | Paid |
+<details><summary>📖 <b>Models, other providers, free-tier limits</b></summary>
 
-**Free keys work** — pick the Gemini variant that matches what you need (limits below are the Gemini free tier; check yours at https://aistudio.google.com/rate-limit):
+disscheck was tested and tuned on **Gemini 3.1 Pro** (needs a key with billing). Other models and providers work too — pick in the cell's dropdowns:
 
-| Gemini model | Free-tier limits | Good for |
+| Choice | Free-tier limits | Good for |
 |---|---|---|
-| `gemini-3.7-flash` *(default)* | 5/min · **20/day** | best free quality — a **sample review** (the free daily cap covers ~20 checks, not the full ~200) |
-| `gemini-3.5-flash-lite` | 15/min · **500/day** | a **complete free review** of a full dissertation |
-| `gemini-3.1-pro-preview` | ⛔ not on free tier (0/day) | the strongest reviews — needs a key with **billing enabled** |
+| `gemini-3.5-flash-lite` *(default)* | 15/min · 500/day | a **complete free review** of a full dissertation |
+| `gemini-3.7-flash` | 5/min · 20/day | best free quality — a quick **sample** (~20 checks/day) |
+| `gemini-3.1-pro-preview` | ⛔ not on free tier | the strongest reviews — billed keys |
+| `claude` / `chatgpt` | — | paid; set MODEL and use that provider's key |
 
-The notebook paces its calls to your model's per-minute limit automatically. The cell below live-tests your exact key + model combination, so a mismatch fails right here with the fix — not 20 minutes into the review.
+The notebook paces calls to your model's rate limit automatically and verifies your exact key + model combination before doing anything expensive. Check your own limits at https://aistudio.google.com/rate-limit.
 
-### 🔑 Getting a free Google Gemini key (~1 minute)
-
-1. Open **https://aistudio.google.com/apikey** and sign in with any Google account (a plain Gmail is fine).
-2. Click **“Create API key”**. If it asks for a project, choose **“Create API key in new project.”**
-3. A key starting with `AIza…` appears — click **copy**. That's it: the free tier needs **no credit card and no billing setup**.
-4. Run the cell below and **paste the key when prompted** (input is hidden, and the key is never saved in the notebook).
-
-> **Tip — skip the paste next time:** in Colab's left sidebar click the **🔑 Secrets** icon → **Add new secret** → name it `GOOGLE_API_KEY`, paste the key as the value, and switch **Notebook access** on. The cell below finds it automatically. (Same idea for `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`.)
-
-> **Note:** the free Gemini tier has rate limits — fine for one paper at a time; a full review just takes a bit longer if it has to wait out a limit."""),
+**Tip:** store the key in Colab's 🔑 **Secrets** as `GOOGLE_API_KEY` (Notebook access on) and this cell finds it automatically — no pasting.
+</details>"""),
         code("""#@title Set model + API key { display-mode: "form" }
 MODEL = "gemini" #@param ["gemini", "claude", "chatgpt"]
-#@markdown For Gemini — free tier: `3.7-flash` = best quality but ~20 checks/day (sample) · `3.5-flash-lite` = full review free · `3.1-pro` = best, billed keys only
-GEMINI_MODEL = "gemini-3.7-flash" #@param ["gemini-3.7-flash", "gemini-3.5-flash-lite", "gemini-3.1-pro-preview"]
+#@markdown Free key? Keep the default. Billed key? Pick `gemini-3.1-pro-preview` for the strongest review.
+GEMINI_MODEL = "gemini-3.5-flash-lite" #@param ["gemini-3.5-flash-lite", "gemini-3.7-flash", "gemini-3.1-pro-preview"]
 
 import os
 from getpass import getpass
@@ -269,9 +260,9 @@ except Exception as e:
     raise SystemExit(f"❌ Key check failed for {ENV_KEY} — paste it again. ({msg[:300]})")
 
 print(f"✅ Key verified — model '{MODEL}' ({chosen}) is ready.")"""),
-        md("""## Step 3 · Choose your dissertation draft (PDF)
+        md("""## Step 3 · Your dissertation (PDF)
 
-On **Colab** this opens an upload dialog. Running locally (**VS Code / Jupyter**), it picks up a PDF sitting next to the notebook, or asks you for a path."""),
+Run the cell and pick your PDF. *(Running locally instead of Colab? It grabs a PDF sitting next to the notebook, or asks for a path.)*"""),
         code("""#@title Choose draft PDF { display-mode: "form" }
 import os
 
@@ -294,14 +285,11 @@ except ImportError:                       # not on Colab — VS Code / Jupyter
     assert os.path.exists(draft_path), f"File not found: {draft_path}"
 
 print(f"\\n✅ Draft ready: {draft_path}")"""),
-        md("""## Step 4 · Choose the rubric
+        md("""## Step 4 · Do you have a handbook? *(optional)*
 
-- **generic** — the built-in generic doctoral rubric (Introduction → Literature Review → Methodology → Results → Discussion). Works for any dissertation.
-- **marymount-dsc** — the bundled Marymount University Cybersecurity DSc handbook requirements (already parsed; no upload, no extra LLM cost).
-- **upload-pdf** — upload your own university handbook PDF; disscheck parses it with the LLM the first time (an extra minute or so).""" if standalone else """## Step 4 · Choose the rubric
+**No → skip this cell.** The built-in generic doctoral rubric is used.
 
-- **generic** — the built-in generic doctoral rubric (Introduction → Literature Review → Methodology → Results → Discussion). Works for any dissertation.
-- **upload-pdf** — upload your own university handbook PDF; disscheck parses it with the LLM the first time (an extra minute or so)."""),
+**Yes →** pick `upload-pdf` and upload it (parsed once with the LLM, ~a minute)""" + ("""; Marymount Cybersecurity DSc students can pick `marymount-dsc` — it's bundled, nothing to upload.""" if standalone else ".")),
         code(("""#@title Pick rubric { display-mode: "form" }
 RUBRIC = "generic" #@param ["generic", "marymount-dsc", "upload-pdf"]
 """ if standalone else """#@title Pick rubric { display-mode: "form" }
@@ -331,11 +319,9 @@ elif RUBRIC == "upload-pdf":
           else "\\nℹ️ Nothing selected — falling back to the generic rubric.")
 else:
     print("ℹ️ Using the generic doctoral rubric.")"""),
-        md("""## Step 5 · Run the full review
+        md("""## Step 5 · Run it
 
-This runs the complete pipeline on your **whole paper**: per-chapter compliance, general quality (grammar, citations, clarity, style), the **committee-chair review**, the **whole-document defense-readiness and rigor reviews** (research gap, contribution, rival explanations, practical utility, durability, independent-research capability, …), and scoring into three verdicts.
-
-⏱️ Expect ~40–60 minutes on a free-tier key (paced under the rate limit; ⏳ lines are normal) or ~15–25 minutes on a billed pro key — progress prints as it goes. When it finishes you get a **visual report card** — score tiles, a test-runner-style strip of ✓/!/✗ squares for every area (hover a square to see the check behind it, expand a row for its fix list), and the top items to fix first — followed by the full written report, both also saved to files you can download in Step 6."""),
+Progress prints as it goes (⏳ lines just mean it's pacing itself under a free-tier rate limit). When it finishes, the **visual report card and the full written report appear right below this cell** — score tiles, a ✓/!/✗ square for every check (hover it), expandable fix lists per area, and the top things to fix first."""),
         code("""#@title Run the full review { display-mode: "form" }
 from pathlib import Path
 from disscheck import Config, Evaluator
@@ -365,12 +351,12 @@ print(f"CSV preview — {len(df)} checks (full table in the downloaded file):")
 display(df.head(25))
 
 display(Markdown(Path(report_path).read_text(encoding="utf-8")))"""),
-        md("""## Step 6 · *(Optional)* Download the results
+        md("""## Step 6 · Download & iterate
 
-Two files, same content in two shapes:
+- **`<your-paper>.report.md`** — the readable report, for editors/advisors.
+- **`<your-paper>.results.csv`** — every check as a spreadsheet row; opens in Excel/Google Sheets.
 
-- **`<your-paper>.report.md`** — the readable report shown above, for editors/advisors.
-- **`<your-paper>.results.csv`** — every check as one spreadsheet row (chapter, check, status, grade, feedback, suggested action). Opens directly in **Excel or Google Sheets** — sort by grade, filter to FAILs, or share with anyone."""),
+**The loop:** edit your paper → re-run Step 3 with the new PDF → re-run Step 5. Compare report cards between drafts to watch the reds turn green."""),
         code("""#@title (Optional) Download the report + CSV { display-mode: "form" }
 try:
     from google.colab import files
@@ -382,7 +368,7 @@ except ImportError:                       # not on Colab — files are local
     print("  ", os.path.abspath(report_path))
     print("  ", os.path.abspath(csv_path))"""),
         md("""---
-## Tips & troubleshooting
+<details><summary>🛠️ <b>Tips & troubleshooting</b></summary>
 
 - **Thin results / "no chapters"** — chapter detection looks for `Chapter N` headings (a trailing dash or colon is most reliable). Oddly formatted PDFs may need tweaking.
 - **Model-not-available / permission errors** — override the default model ID **without editing code**; run this *before* Step 5 to point at a model your key can access:
@@ -395,7 +381,8 @@ except ImportError:                       # not on Colab — files are local
   result, feedback_items, requirements = evaluator.run(draft_path, chapters=[1, 2, 3])
   ```
 - **Free-tier daily quota** — a full review makes ~200 requests. On the free tier, `gemini-3.5-flash-lite` allows 500/day (a full run fits); `gemini-3.7-flash` allows only 20/day (sample only). If quota errors pile up mid-run, the day's allowance is spent — wait for the daily reset (midnight Pacific) or use a second free key, and re-run.
-- **Results vary run to run** — LLM judgments aren't deterministic. For anything high-stakes, run more than once or compare models, and treat the deep-review grades as a demanding target, not a pass/fail bar."""),
+- **Results vary run to run** — LLM judgments aren't deterministic. For anything high-stakes, run more than once or compare models, and treat the deep-review grades as a demanding target, not a pass/fail bar.
+</details>"""),
     ]
 
     meta = {
