@@ -273,3 +273,21 @@ def render_trends_html(result, check_results: List[CheckResult]) -> str:
         f'font-weight:600;color:{_C["muted"]};margin-bottom:4px;">How the '
         f'{len(graded)} check grades are distributed</div>{dist}</div>'
         f'</div></div>')
+
+
+def render_report_page(result, check_results: List[CheckResult], title: str = "") -> str:
+    """The notebook's report card + trend views as one standalone HTML page,
+    for the CLI (``disscheck draft.pdf --report-dir out/``)."""
+    from html import escape
+    heading = escape(title or "disscheck report")
+    return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            f"<title>{heading}</title></head>"
+            "<body style=\"margin:0;padding:24px 16px;background:#ffffff;"
+            "font-family:system-ui,-apple-system,'Segoe UI',sans-serif;\">"
+            "<div style=\"max-width:1100px;margin:0 auto;\">"
+            f"<h1 style=\"font-size:20px;margin:0 0 16px;\">{heading}</h1>"
+            + render_dashboard_html(result, check_results)
+            + "<div style=\"height:24px\"></div>"
+            + render_trends_html(result, check_results)
+            + "</div></body></html>")

@@ -266,6 +266,11 @@ class EvaluationResult:
     overall_grade: float = 0.0
     overall_compliance_rate: float = 0.0
     verdict: Optional[Verdict] = None
+    # Provenance + accounting for the run that produced this result: exact
+    # model id, effort / thinking settings, git commit, SDK versions, and the
+    # call tally (tokens, cost, errors, refusals, lost review passes).
+    # run_info["calls"]["complete"] is False when any review pass was lost.
+    run_info: Dict = field(default_factory=dict)
 
     def to_json(self) -> dict:
         return asdict(self)

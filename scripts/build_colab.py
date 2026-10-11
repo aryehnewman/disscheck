@@ -26,8 +26,7 @@ OUT = REPO / "disscheck_colab.ipynb"
 
 # The bundled handbook ships under this name inside the payload zip; the
 # notebook's Step 4 dropdown points at it.
-BUNDLED_HANDBOOK_SRC = (REPO / "examples" /
-                        "Cybersecurity DSc Student Handbook Fall 2025.requirements.json")
+BUNDLED_HANDBOOK_SRC = REPO / "disscheck" / "defaults" / "marymount_dsc.requirements.json"
 BUNDLED_HANDBOOK_DST = "bundled/marymount_dsc_handbook.requirements.json"
 
 # Colab dependencies. Version floors mirror requirements.txt; openpyxl is a

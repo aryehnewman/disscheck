@@ -136,6 +136,15 @@ def _verdict(status: str) -> str:
     return "WARN" if s == "WARNING" else s
 
 
+def _grade(v):
+    """Grades as numbers, so Excel can sort / average them (blank for N/A)."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return ""
+    return int(f) if f.is_integer() else f
+
+
 def row_from_rating(r: Dict) -> Dict:
     category, location, check = classify(r.get("category", ""), r.get("rule", ""))
     return {
@@ -144,7 +153,7 @@ def row_from_rating(r: Dict) -> Dict:
         "location": location,
         "check": check,
         "verdict": _verdict(r.get("status", "")),
-        "grade": r.get("grade", ""),
+        "grade": _grade(r.get("grade", "")),
         "tool_feedback": (r.get("message") or "").strip(),
         "evidence": (r.get("evidence") or "").strip(),
         "suggested_fix": (r.get("action") or "").strip(),
@@ -219,6 +228,24 @@ def _write_index(ws, papers, wrap):
     row()
     row("VERDICT / GRADE", "non-overlapping bands: FAIL = below 60 · WARN = 60-69 · PASS = 70 and up", head=True)
     row()
+    if any(p.get("rows_out") is not None for p in papers):
+        row("ANALYSIS TABS", "computed across every paper in this workbook", head=True)
+        for a, b in [
+            ("Overall", "per bucket: descriptive stats of the reported score, verdict-band "
+                        "counts, and check-level PASS / WARN / FAIL / N/A rates"),
+            ("Distribution", "how many papers fall in each 10-point score range, per bucket"),
+            ("Correlations", "Spearman rank correlation between the three scores (and the "
+                             "human anchor grade when supplied)"),
+            ("By category", "every subcategory (Grammar, Methodology, Research gap, ...): grade "
+                            "stats and verdict rates across papers, weakest first"),
+            ("By check", "the same for each individual check at each location"),
+            ("Anchors", "tool scores vs human anchor grades: pairwise ordering, Spearman, MAE"),
+            ("Run accounting", "per paper: exact model, calls, errors, lost passes, tokens, cost"),
+            ("All checks", "every row from every paper tab in one long table -- filter or "
+                           "pivot this one"),
+        ]:
+            row(a, b)
+        row()
     row("PAPER TABS", "overall grade · verdict", head=True)
     for p in papers:
         s = p.get("summary", {})
@@ -284,6 +311,37 @@ def build_workbook(papers: List[Dict], out_path: str) -> str:
     for col, w in zip("ABCDEFGHIJ", [34, 13, 9, 11, 9, 8, 8, 7, 7, 7]):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = "A2"
+
+    # --- corpus analysis tabs (when the caller asked for them) ---
+    if any(p.get("rows_out") is not None for p in papers):
+        from . import analysis as an
+
+        def table(name, head, rows, widths=None):
+            t = wb.create_sheet(_safe_sheet_name(name, used_names))
+            t.append(head)
+            for c in range(1, len(head) + 1):
+                cell = t.cell(row=1, column=c)
+                cell.font, cell.fill, cell.alignment = header_font, header_fill, top
+            for r in rows:
+                t.append(r)
+            for c_idx in range(1, len(head) + 1):
+                w = (widths or {}).get(c_idx) or max(10, min(40, len(str(head[c_idx - 1])) + 2))
+                t.column_dimensions[get_column_letter(c_idx)].width = w
+            t.freeze_panes = "A2"
+
+        table("Overall", *an.bucket_table(papers), {1: 12})
+        table("Distribution", *an.distribution_table(papers))
+        table("Correlations", *an.correlation_table(papers), {1: 18, 2: 16, 3: 16, 4: 16, 5: 16})
+        table("By category", *an.category_table(papers), {1: 12, 2: 24})
+        table("By check", *an.check_table(papers), {1: 12, 2: 22, 3: 30, 4: 36})
+        if any(p.get("human") is not None for p in papers):
+            table("Anchors", *an.anchor_table(papers), {1: 34})
+        table("Run accounting", *an.accounting_table(papers), {1: 34, 4: 24, 15: 50})
+        long_cols = ["paper", "variant", "set"] + COLUMNS
+        table("All checks", long_cols,
+              [[p["paper"], p.get("variant", ""), p.get("set", "")]
+               + [r.get(c, "") for c in COLUMNS] for p in papers for r in p["rows_out"]],
+              {1: 34, 5: 22, 6: 26, 7: 30, 10: 60, 11: 40, 12: 50})
 
     # --- one tab per paper ---
     for p in papers:

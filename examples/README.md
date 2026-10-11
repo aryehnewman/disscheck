@@ -1,22 +1,23 @@
 # Examples
 
-## Sample handbook
+## Your own handbook
 
-`Cybersecurity DSc Student Handbook Fall 2025.pdf` is the Marymount University
-D.Sc. handbook used by the original project. It is included as a realistic sample
-for parsing and regression. (It is third-party material; remove it before making
-a public repository if redistribution is a concern.)
-
-### Parse it into a reusable rubric
+Point `--handbook` at your university's handbook PDF:
 
 ```bash
-disscheck SOME_DRAFT.pdf --handbook "examples/Cybersecurity DSc Student Handbook Fall 2025.pdf"
+disscheck SOME_DRAFT.pdf --handbook path/to/handbook.pdf
 ```
 
 The first run parses the handbook with an LLM and writes a cache next to the PDF:
-`examples/Cybersecurity DSc Student Handbook Fall 2025.requirements.json`. That JSON
-is a fully editable rubric you can commit, hand-tune, and reuse with `--handbook <that>.json`
-(no re-parsing, no API cost).
+`path/to/handbook.requirements.json`. That JSON is a fully editable rubric you can
+hand-tune and reuse with `--handbook <that>.json` (no re-parsing, no API cost).
+
+## Built-in Marymount rubric
+
+`--handbook marymount-dsc` uses the requirements parsed from the Marymount University
+Cybersecurity D.Sc. handbook (Fall 2025), shipped as
+`disscheck/defaults/marymount_dsc.requirements.json`. Only the parsed requirements are
+included, not the handbook itself.
 
 ## Generic rubric (no handbook)
 

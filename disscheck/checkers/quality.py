@@ -757,6 +757,7 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
                 self._emit_quality_results(chapter_name, quality_results)
             else:
                 print("  ⚠️  LLM analysis failed")
+                self.llm.stats.failed_pass(f"{chapter_name}: quality checks")
                 self.add_result(f"{chapter_name}: Analysis Error", Status.WARNING, "LLM analysis failed")
 
             if self.config.enable_committee:
@@ -766,6 +767,7 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
                     self._emit_committee_results(chapter_name, pub_results)
                 else:
                     print("  ⚠️  Committee review failed")
+                    self.llm.stats.failed_pass(f"{chapter_name}: committee review")
 
         # Whole-document pass: would this pass a committee defense? Run once (not
         # per chapter) because it judges relationships across the whole document
@@ -784,6 +786,7 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
                     self._emit_defense_results(defense_results)
                 else:
                     print("  ⚠️  Defense-readiness review failed")
+                    self.llm.stats.failed_pass("Defense readiness (whole document)")
             else:
                 print("  ⚠️  Could not locate document text to review")
 
@@ -805,6 +808,7 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
                     self._emit_rigor_results(rigor_results)
                 else:
                     print("  ⚠️  Research-rigor review failed")
+                    self.llm.stats.failed_pass("Research rigor (whole document)")
             else:
                 print("  ⚠️  Could not locate document text to review")
 

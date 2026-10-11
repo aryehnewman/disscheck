@@ -596,6 +596,7 @@ RESPOND WITH ONLY THIS JSON:
                     ))
             else:
                 print("  ⚠️  LLM evaluation failed")
+                self.llm.stats.failed_pass(f"Ch{ch_num}: {section_spec.name}")
                 self.results.append(CheckResult(
                     rule=f"Ch{ch_num}: {section_spec.name}",
                     status=Status.WARNING,

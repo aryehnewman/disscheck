@@ -665,7 +665,8 @@ def test_review_workbook_build(tmp_path):
 def test_model_registry_and_thinking():
     from disscheck.config import DEFAULT_MODELS, get_available_providers
     # OpenAI-compatible vendors carry a base_url; Fable reuses the Anthropic key.
-    for key in ("chatgpt", "claude", "gemini", "fable", "grok", "deepseek", "qwen", "glm"):
+    for key in ("chatgpt", "claude", "gemini", "fable", "grok", "deepseek", "qwen", "glm",
+                "sonnet", "haiku", "gemini-flash", "gpt-astra", "kimi"):
         assert key in DEFAULT_MODELS
     assert DEFAULT_MODELS["grok"].base_url and DEFAULT_MODELS["grok"].env_key == "XAI_API_KEY"
     assert DEFAULT_MODELS["fable"].provider == "anthropic"
@@ -686,9 +687,15 @@ def test_run_variant_parsing():
         "run_variants", REPO_ROOT / "scripts" / "run_variants.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    assert mod.parse_variant("gemini") == ("gemini", None, "gemini")
-    assert mod.parse_variant("fable:high") == ("fable", 16000, "fable-high")
-    assert mod.parse_variant("fable:off") == ("fable", 0, "fable-off")
+    assert mod.parse_variant("gemini") == ("gemini", None, None, "gemini")
+    # Effort-knob models carry the effort level; budget models a token budget.
+    assert mod.parse_variant("fable:high") == ("fable", None, "high", "fable-high")
+    assert mod.parse_variant("haiku:off") == ("haiku", 0, None, "haiku-off")
+    assert mod.parse_variant("haiku:med") == ("haiku", 10000, None, "haiku-medium")
+    # Rejected before any API call: an effort the model can't take.
+    for bad in ("fable:off", "kimi:medium", "gemini:high"):
+        with pytest.raises(SystemExit):
+            mod.parse_variant(bad)
 
 
 def test_divergence_report(tmp_path):
@@ -798,3 +805,185 @@ def test_llm_provider_rate_limit_retry():
         assert seen["delay"] == 4              # server delay + 1
     finally:
         lp.time.sleep = orig_sleep
+
+
+# --- vendor request shapes + run accounting (fake clients, no API calls) ---
+
+class _Obj:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+class _FakeAnthropic:
+    """Records the kwargs of messages.stream and returns a canned message."""
+    def __init__(self, message):
+        self.sent = None
+        outer = self
+
+        class _Stream:
+            def __enter__(self_inner):
+                return self_inner
+            def __exit__(self_inner, *a):
+                return False
+            def get_final_message(self_inner):
+                return message
+
+        class _Messages:
+            def stream(self_inner, **kwargs):
+                outer.sent = kwargs
+                return _Stream()
+
+        self.messages = _Messages()
+
+
+def _claude_message(text, stop="end_turn", inp=1000, out=500):
+    return _Obj(stop_reason=stop,
+                usage=_Obj(input_tokens=inp, output_tokens=out,
+                           cache_read_input_tokens=0, cache_creation_input_tokens=0),
+                content=[_Obj(type="thinking", thinking=""), _Obj(type="text", text=text)])
+
+
+def test_anthropic_adaptive_models_get_effort_not_budget():
+    # Opus 5.5 / Fable 5.1 400 on budget_tokens and temperature; the reply's
+    # first block is a thinking block, so text must be taken from text blocks.
+    cfg = Config(effort="high")
+    prov = LLMProvider("claude", cfg, api_key="test")
+    fake = _FakeAnthropic(_claude_message('{"ok": true}'))
+    prov.client = fake
+    assert prov.complete("s", "u", temperature=0.3, max_tokens=8000,
+                         thinking_budget=10000) == '{"ok": true}'
+    sent = fake.sent
+    assert sent["extra_body"]["thinking"] == {"type": "adaptive"}
+    assert sent["extra_body"]["output_config"] == {"effort": "high"}
+    assert "thinking" not in sent and "temperature" not in sent
+    assert sent["max_tokens"] >= 64000           # thinking counts against the cap
+    st = prov.stats
+    assert (st.calls, st.ok, st.input_tokens, st.output_tokens) == (1, 1, 1000, 500)
+    assert st.cost_usd() == round(1000 / 1e6 * 4 + 500 / 1e6 * 20, 4)
+
+
+def test_anthropic_budget_model_keeps_thinking_budget():
+    prov = LLMProvider("haiku", Config(), api_key="test")
+    fake = _FakeAnthropic(_claude_message("hi"))
+    prov.client = fake
+    prov.complete("s", "u", max_tokens=8000, thinking_budget=10000)
+    assert fake.sent["thinking"] == {"type": "enabled", "budget_tokens": 10000}
+    assert fake.sent["max_tokens"] > 10000
+    assert "extra_body" not in fake.sent
+
+
+def test_refusal_and_truncation_are_counted():
+    prov = LLMProvider("fable", Config(), api_key="test")
+    prov.client = _FakeAnthropic(_claude_message("", stop="refusal"))
+    assert prov.complete("s", "u") is None
+    assert prov.stats.refusals == 1 and prov.stats.empty == 1
+    prov.client = _FakeAnthropic(_claude_message('{"a": ', stop="max_tokens"))
+    prov.complete("s", "u")
+    assert prov.stats.truncated == 1
+
+
+def test_openai_reasoning_models_drop_temperature():
+    sent = {}
+
+    class _Completions:
+        def create(self, **kwargs):
+            sent.update(kwargs)
+            return _Obj(usage=_Obj(prompt_tokens=10, completion_tokens=20,
+                                   completion_tokens_details=_Obj(reasoning_tokens=15)),
+                        choices=[_Obj(finish_reason="stop",
+                                      message=_Obj(content=' {"ok": true} '))])
+
+    prov = LLMProvider("kimi", Config(effort="high"), api_key="test")
+    prov.client = _Obj(chat=_Obj(completions=_Completions()))
+    assert prov.complete("s", "u", temperature=0.2, max_tokens=3000) == '{"ok": true}'
+    assert "temperature" not in sent                 # Kimi K3 400s on it
+    assert sent["reasoning_effort"] == "high"
+    assert "max_tokens" in sent and "max_completion_tokens" not in sent
+    assert prov.stats.thinking_tokens == 15
+
+
+def test_effort_the_model_cannot_take_fails_at_construction():
+    with pytest.raises(ValueError):
+        LLMProvider("claude", Config(effort="off"), api_key="test")
+    with pytest.raises(ValueError):
+        LLMProvider("kimi", Config(effort="medium"), api_key="test")
+    LLMProvider("gemini", Config(effort="high"), api_key="test")   # no knob: ignored
+
+
+def test_providers_share_one_tally_and_flag_lost_passes():
+    from disscheck.checkers.call_stats import CallStats
+    from disscheck.checkers.llm_provider import describe_settings
+    stats = CallStats()
+    cfg = Config(model="claude", effort="medium", call_stats=stats)
+    a = LLMProvider("claude", cfg, api_key="test")
+    b = LLMProvider("claude", cfg, api_key="test")
+    assert a.stats is b.stats is stats
+    assert stats.summary()["complete"] is True
+    stats.failed_pass("Defense readiness (whole document)")
+    summary = stats.summary()
+    assert summary["complete"] is False and summary["failed_passes"]
+    info = describe_settings(cfg)
+    assert info["model_id"] == "claude-opus-5-5" and info["effort"] == "medium"
+    assert describe_settings(Config(model="claude"))["effort"] == "vendor-default"
+    assert describe_settings(Config(model="gemini"))["effort"] is None
+
+
+def test_estimate_cost_projects_from_recorded_runs(tmp_path, capsys):
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location(
+        "estimate_cost", REPO_ROOT / "scripts" / "estimate_cost.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for paper, cost in (("A", 2.0), ("B", 4.0)):
+        (tmp_path / f"{paper}__claude.eval.json").write_text(json.dumps({
+            "run_info": {"model_key": "claude", "model_id": "claude-opus-5-5",
+                         "calls": {"input_tokens": 1, "output_tokens": 1,
+                                   "cost_usd": cost, "complete": True}}}))
+    assert mod.main(["-i", str(tmp_path), "--papers", "10", "--runs", "3"]) == 0
+    out = capsys.readouterr().out
+    assert "claude-opus-5-5" in out and "90" in out     # mean $3 x 10 x 3
+
+
+def test_analysis_tables(tmp_path):
+    from disscheck.reporting import analysis as an
+    from disscheck.reporting.review_workbook import build_workbook, row_from_rating
+
+    assert an.spearman([1, 2, 3, 4], [10, 20, 30, 40])[0] == pytest.approx(1.0)
+    assert an.spearman([1, 2, 3, 4], [4, 3, 2, 1])[0] == pytest.approx(-1.0)
+    assert an.spearman([1, 2], [1, 2]) == (None, 2)            # too few pairs
+    d = an.describe([60, 70, 80, None])
+    assert d["n"] == 3 and d["median"] == 70
+    assert an.band(59.9) == "FAIL" and an.band(60) == "WARN" and an.band(70) == "PASS"
+    assert an.generic_location("Chapter 3: Research Methods") == "Ch3"
+
+    def paper(name, comp, deep, human, grades):
+        rows = [{"category": "Chapter 1", "rule": "Ch1: Problem - Gap", "status": "FAIL",
+                 "grade": str(grades[0]), "message": "m"},
+                {"category": "Quality", "rule": "Chapter 1: Introduction: Grammar",
+                 "status": "PASS", "grade": str(grades[1]), "message": "m"},
+                {"category": "Chapter 2", "rule": "Ch2: Review - Synthesis", "status": "N/A",
+                 "grade": "", "message": "n/a"}]
+        return {"name": name, "paper": name, "rows": rows, "human": human,
+                "rows_out": [{**row_from_rating(r), "_paper": name} for r in rows],
+                "summary": {"scores": {"compliance": {"grade": comp},
+                                       "quality": {"grade": 75}, "deep": {"grade": deep}}},
+                "run_info": {"model_id": "gemini-3.5-flash-lite",
+                             "calls": {"calls": 10, "cost_usd": 0.02, "complete": True}}}
+
+    papers = [paper("A", 80, 85, 90, (40, 90)), paper("B", 70, 60, 50, (50, 80)),
+              paper("C", 60, 72, 70, (60, 70))]
+    head, rows = an.anchor_table(papers)
+    deep_row = [r for r in rows if r and str(r[0]).startswith("deep")][0]
+    assert deep_row[1] == "3/3"                                 # deep orders like human
+    head, rows = an.category_table(papers)
+    cats = {r[1]: r for r in rows}
+    assert "Compliance · Ch1" in cats and cats["Compliance · Ch2"][-1] == 3   # N/A counted
+    assert cats["Compliance · Ch1"][head.index("mean grade")] == 50
+    head, rows = an.accounting_table(papers)
+    assert rows[-1][head.index("cost USD")] == pytest.approx(0.06)
+    out = build_workbook(papers, str(tmp_path / "w.xlsx"))
+    import openpyxl
+    names = openpyxl.load_workbook(out).sheetnames
+    for tab in ("Overall", "By category", "By check", "Anchors", "Run accounting", "All checks"):
+        assert tab in names

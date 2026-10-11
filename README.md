@@ -4,14 +4,43 @@
 
 This is a generalized fork of the compliance-checking tooling originally built to evaluate one doctoral dissertation against the Marymount University handbook. It has been decoupled from that specific paper so it works for **any dissertation and any handbook**.
 
-**Want to try it on your own paper without installing anything?** Open the notebook in Colab, add a free Gemini API key, and upload your PDF:
+## Quick start
+
+**Two ways to run it — same review, same report card.**
+
+**A · In your browser (nothing to install).** Open the notebook in Colab, paste a free Gemini API key, upload your PDF:
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/aryehnewman/disscheck/blob/main/disscheck_colab.ipynb)
 
+**B · From the command line.** Python 3.9+:
+
 ```bash
-disscheck draft.pdf                          # generic doctoral rubric (no handbook needed)
-disscheck draft.pdf --handbook handbook.pdf  # checked against a specific handbook
+pip install "git+https://github.com/aryehnewman/disscheck.git"
+export GOOGLE_API_KEY=your-key          # Windows PowerShell: $env:GOOGLE_API_KEY="your-key"
+                                        # free key: https://aistudio.google.com/apikey
+
+disscheck my_draft.pdf --model gemini-flash-lite --report-dir report/ --open
 ```
+
+That runs the full review (about 2–3 minutes, roughly $0.15 on a paid key) and writes into `report/`:
+
+| file | what it is |
+|---|---|
+| `my_draft.report.html` | the visual report card — score tiles, every check, fix lists, trend views (`--open` opens it) |
+| `my_draft.report.md` | the written report |
+| `my_draft.results.csv` | every check with its grade, finding, evidence and suggested fix (opens in Excel / Sheets) |
+| `my_draft.eval.json` | the full result, including the exact model and what the run cost |
+
+Common variations:
+
+```bash
+disscheck my_draft.pdf --report-dir report/                            # generic doctoral rubric (any university)
+disscheck my_draft.pdf --handbook handbook.pdf --report-dir report/    # your university's handbook PDF (parsed once, cached)
+disscheck my_draft.pdf --handbook marymount-dsc --report-dir report/   # built-in Marymount Cybersecurity DSc rubric
+disscheck my_draft.pdf --model claude --effort high --report-dir report/   # another model (see Install for keys)
+```
+
+On a **free-tier** Gemini key, set `DISSCHECK_MIN_CALL_INTERVAL=6.5` so the review paces itself under the per-minute limit.
 
 ## What it does
 
@@ -33,15 +62,20 @@ pip install -r requirements.txt
 Set an API key for whichever provider you use (copy `.env.example` to `.env`):
 
 ```bash
-OPENAI_API_KEY=...        # for --model chatgpt
-ANTHROPIC_API_KEY=...     # for --model claude
-GOOGLE_API_KEY=...        # for --model gemini  (default)
+OPENAI_API_KEY=...        # --model chatgpt (GPT-6.1 Sol) / gpt-astra (GPT-6 Astra)
+ANTHROPIC_API_KEY=...     # --model fable / claude (Opus 5.5) / sonnet / haiku
+GOOGLE_API_KEY=...        # --model gemini (3.1 Pro, default) / gemini-flash (3.8 Flash)
+MOONSHOT_API_KEY=...      # --model kimi (Kimi K3)
 ```
+
+`.env.example` lists the other OpenAI-compatible vendors (Grok, DeepSeek, Qwen,
+GLM). Before a run that costs money, `python scripts/ping_models.py` makes one
+tiny call per configured model and reports which keys and model IDs work.
 
 ## Usage
 
 ```bash
-disscheck DRAFT [--handbook HANDBOOK] [--model chatgpt|claude|gemini]
+disscheck DRAFT [--handbook HANDBOOK] [--model KEY] [--effort LEVEL]
                 [--chapters N ...] [--no-quality] [--no-committee] [--no-defense-review]
                 [-o report.json] [--rating-sheet ratings.csv] [-q]
 ```
@@ -50,7 +84,8 @@ disscheck DRAFT [--handbook HANDBOOK] [--model chatgpt|claude|gemini]
 |------|---------|
 | `DRAFT` | Path to the dissertation draft **PDF** (required). |
 | `--handbook` | Handbook **PDF** (parsed by LLM) or a pre-parsed **`.json`**. Omit to use the generic rubric. |
-| `--model` | `chatgpt`, `claude`, or `gemini` (default: `gemini`). |
+| `--model` | A model registry key from `disscheck/config.py` -- e.g. `gemini` (default), `gemini-flash`, `fable`, `claude`, `sonnet`, `haiku`, `chatgpt`, `gpt-astra`, `kimi`. |
+| `--effort` | Reasoning effort for models that have one (`low`/`medium`/`high`/`xhigh`/`max`; Kimi: `low`/`high`/`max`). Default: the vendor's. |
 | `--chapters` | Restrict to specific chapter numbers. |
 | `--no-quality` | Skip the quality + committee pass (handbook compliance only). |
 | `--no-committee` | Keep quality checks but skip the per-chapter committee-chair review. |
@@ -62,6 +97,13 @@ disscheck DRAFT [--handbook HANDBOOK] [--model chatgpt|claude|gemini]
 | `-q, --quiet` | Print only the score and verdict. |
 
 Exit code mirrors the verdict: `0` PASS, `1` WARN/REVISE, `2` FAIL.
+
+Every saved result carries a `run_info` block: the exact model ID, effort /
+thinking settings, git commit, SDK versions, and the run's call accounting
+(calls, errors, refusals, truncations, tokens, cost in USD, and any review
+passes lost after all retries -- `run_info.calls.complete` is false when a pass
+was lost, and the run prints an INCOMPLETE banner). `scripts/estimate_cost.py`
+turns a light run's recorded spend into a projection for a full study.
 
 ### Examples
 

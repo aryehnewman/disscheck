@@ -6,6 +6,8 @@ Evaluate a dissertation DRAFT against a university HANDBOOK (optional). When no
 handbook is given, a bundled generic doctoral rubric is used instead.
 
 Examples:
+  disscheck draft.pdf --report-dir report/ --open     # what the Colab notebook does
+  disscheck draft.pdf --handbook marymount-dsc --report-dir report/
   disscheck draft.pdf
   disscheck draft.pdf --handbook handbook.pdf
   disscheck draft.pdf --handbook handbook.pdf --model claude --chapters 1 2
@@ -16,6 +18,7 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -25,7 +28,7 @@ try:
 except ImportError:
     pass
 
-from .config import Config
+from .config import Config, DEFAULT_MODELS
 from .orchestrator import Evaluator
 from .checkers.scoring import print_evaluation
 from .reporting.rating_sheet import write_rating_csv, write_rating_json
@@ -41,11 +44,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("draft", help="Path to the dissertation draft PDF (required)")
     p.add_argument("--handbook", default=None,
-                   help="Path to the university handbook PDF (or a pre-parsed .json). "
+                   help="Path to the university handbook PDF (or a pre-parsed .json), or a "
+                        "built-in rubric name: 'marymount-dsc' or 'generic'. "
                         "If omitted, the bundled generic doctoral rubric is used.")
-    p.add_argument("--model", default=None,
-                   choices=["chatgpt", "claude", "gemini"],
+    p.add_argument("--model", default=None, choices=sorted(DEFAULT_MODELS),
                    help="LLM to use (default: from config / DISSCHECK_MODEL).")
+    p.add_argument("--effort", default=None,
+                   help="Reasoning effort for models with an effort knob "
+                        "(low/medium/high/xhigh/max; default: the vendor's).")
     p.add_argument("--api-key", default=None, help="LLM API key (else read from env).")
     p.add_argument("--chapters", nargs="+", type=int, default=None,
                    help="Only check these chapter numbers (default: all).")
@@ -67,6 +73,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Write a human-rating sheet (.csv or .json) of every feedback item.")
     p.add_argument("--rate-all", action="store_true",
                    help="Include PASS items in the rating sheet (default: only WARN/FAIL).")
+    p.add_argument("--report-dir", default=None,
+                   help="Write the full report set here, as the Colab notebook does: "
+                        "<draft>.report.html (report card + trends), <draft>.report.md, "
+                        "<draft>.results.csv (every check) and <draft>.eval.json.")
+    p.add_argument("--open", action="store_true",
+                   help="With --report-dir: open the HTML report card in your browser.")
     p.add_argument("-q", "--quiet", action="store_true", help="Print only the score and verdict.")
     return p
 
@@ -94,6 +106,8 @@ def main(argv=None):
     overrides = {}
     if args.model:
         overrides["model"] = args.model
+    if args.effort:
+        overrides["effort"] = args.effort
     if args.no_quality:
         overrides["enable_quality"] = False
     if args.no_committee:
@@ -157,13 +171,47 @@ def main(argv=None):
             write_rating_csv(check_results, args.rating_sheet,
                              include_pass=args.rate_all, metadata=metadata)
 
-    # Always refresh the local dev/ debug artifacts (scorecard + report) so they
-    # reflect the most recent run. Gitignored; best-effort, never fatal.
-    write_dev_artifacts(result, check_results)
+    if args.report_dir:
+        _write_report_set(result, check_results, draft, Path(args.report_dir), args.open)
+
+    # Refresh the dev/ debug artifacts (scorecard + report) -- only for
+    # developers: when a dev/ folder already exists here (the repo checkout) or
+    # DISSCHECK_DEV_ARTIFACTS is set, so users never get a stray dev/ folder.
+    if Path("dev").is_dir() or os.environ.get("DISSCHECK_DEV_ARTIFACTS"):
+        write_dev_artifacts(result, check_results)
 
     # Exit code mirrors the verdict (0 PASS, 1 WARN/REVISE, 2 FAIL).
     if result.verdict:
         sys.exit({"PASS": 0, "WARN": 1, "REVISE": 1, "FAIL": 2}.get(result.verdict.status, 0))
+
+
+def _write_report_set(result, check_results, draft: Path, out: Path, open_browser: bool):
+    """The Colab notebook's outputs, from the command line."""
+    from .reporting.dev_report import write_report
+    from .reporting.html_report import render_report_page
+
+    out.mkdir(parents=True, exist_ok=True)
+    stem = draft.stem
+    paths = {
+        "report card": out / f"{stem}.report.html",
+        "written report": out / f"{stem}.report.md",
+        "every check (CSV)": out / f"{stem}.results.csv",
+        "full result (JSON)": out / f"{stem}.eval.json",
+    }
+    paths["report card"].write_text(
+        render_report_page(result, check_results, title=f"disscheck · {draft.name}"),
+        encoding="utf-8")
+    write_report(result, check_results, str(paths["written report"]))
+    write_rating_csv(check_results, str(paths["every check (CSV)"]), include_pass=True,
+                     metadata={"paper": draft.name, "model": result.model_used,
+                               "model_id": result.run_info.get("model_id", "")})
+    result.save(str(paths["full result (JSON)"]))
+    print(f"\nReport set written to {out}/")
+    for label, path in paths.items():
+        print(f"  {label:<20} {path.name}")
+    if open_browser:
+        import webbrowser
+        webbrowser.open(paths["report card"].resolve().as_uri())
 
 
 if __name__ == "__main__":

@@ -27,3 +27,8 @@ ratings*.json
 
 # Keep the bundled defaults (they are package data, not a parse cache)
 !disscheck/defaults/*.requirements.json
+
+# Kept local, not published: the third-party handbook PDF (staff contact
+# details) and the unpublished paper draft (double-blind review).
+examples/*.pdf
+paper/

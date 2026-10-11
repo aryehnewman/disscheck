@@ -30,7 +30,7 @@ try:
 except ImportError:
     pass
 
-from disscheck.config import Config
+from disscheck.config import Config, DEFAULT_MODELS
 from disscheck.orchestrator import Evaluator
 from disscheck.reporting.rating_sheet import (
     build_feedback_items, write_rating_csv, ITEM_COLUMNS, RATER_COLUMNS,
@@ -43,7 +43,9 @@ def main(argv=None):
     ap.add_argument("corpus", help="Directory containing dissertation PDFs.")
     ap.add_argument("-o", "--output", default="results", help="Output directory (default: results).")
     ap.add_argument("--handbook", default=None, help="Handbook PDF/JSON (default: generic rubric).")
-    ap.add_argument("--model", default=None, choices=["chatgpt", "claude", "gemini"])
+    ap.add_argument("--model", default=None, choices=sorted(DEFAULT_MODELS))
+    ap.add_argument("--effort", default=None,
+                    help="Reasoning effort for effort-knob models (default: vendor's).")
     ap.add_argument("--api-key", default=None)
     ap.add_argument("--chapters", nargs="+", type=int, default=None)
     ap.add_argument("--rate-all", action="store_true", help="Include PASS items in rating sheets.")
@@ -64,6 +66,8 @@ def main(argv=None):
     overrides = {}
     if args.model:
         overrides["model"] = args.model
+    if args.effort:
+        overrides["effort"] = args.effort
     config = Config.from_env(**overrides)
     evaluator = Evaluator(config=config, api_key=args.api_key)
 
@@ -99,6 +103,9 @@ def main(argv=None):
             "verdict": result.verdict.status if result.verdict else "",
             "requirements_source": result.requirements_source,
             "duration_s": result.duration_seconds,
+            "model_id": result.run_info.get("model_id", ""),
+            "cost_usd": result.run_info.get("calls", {}).get("cost_usd"),
+            "complete": result.run_info.get("calls", {}).get("complete", ""),
             "error": "",
         })
 
@@ -106,7 +113,8 @@ def main(argv=None):
     summary_path = out / "summary.csv"
     with open(summary_path, "w", newline="", encoding="utf-8") as f:
         cols = ["paper", "overall_grade", "compliance_rate", "verdict",
-                "requirements_source", "duration_s", "error"]
+                "requirements_source", "duration_s", "model_id", "cost_usd",
+                "complete", "error"]
         w = csv.DictWriter(f, fieldnames=cols)
         w.writeheader()
         for row in summary_rows:
