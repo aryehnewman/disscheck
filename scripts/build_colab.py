@@ -32,7 +32,8 @@ BUNDLED_HANDBOOK_DST = "bundled/marymount_dsc_handbook.requirements.json"
 # Colab dependencies. Version floors mirror requirements.txt; openpyxl is a
 # scripts-only dependency and is deliberately excluded.
 PIP_DEPS = ("pymupdf>=1.24.0", "python-dotenv>=1.0.0", "openai>=1.0.0",
-            "anthropic>=0.20.0", "google-genai>=1.0.0")
+            "anthropic>=0.20.0", "google-genai>=1.0.0",
+            "fonttools>=4.40.0", "pillow>=10.0.0")
 
 
 def build_payload() -> str:

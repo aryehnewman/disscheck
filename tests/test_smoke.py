@@ -1079,3 +1079,78 @@ def test_chapter_split_warnings_rules():
     assert any("Ch4 holds" in p for p in chapter_split_warnings(swallowed)[1])   # a note
     out_of_order = {1: good[1], 5: good[5], 2: good[2], 3: good[3], 4: good[4]}
     assert any("out of order" in p for p in chapter_split_warnings(out_of_order)[0])
+
+
+# --- text-layer repair (deterministic, no API) -----------------------------
+
+def test_text_quality_thresholds():
+    from disscheck.checkers.text_repair import quality, problem
+    good = "The study examines how organizations manage risk in practice. " * 600
+    assert problem(quality(good)) is None
+    garbled = "\x1b\x1f$\x01\x15\x1f\x1e#%\x1d\x17 " * 4000
+    assert "garbled" in problem(quality(garbled))
+    spaced = "d a t a b r e a c h e s f o r t h e s t u d y " * 600
+    assert "letter by letter" in problem(quality(spaced))
+    assert "scanned" in problem(quality("only a few words here"))
+
+
+class _FakeDoc:
+    """Iterable of pages exposing get_text('rawdict') -- enough for the
+    letter-spaced rebuild."""
+    def __init__(self, lines):
+        self._lines = lines
+
+    def __iter__(self):
+        lines = self._lines
+
+        class _Page:
+            def get_text(self, kind):
+                assert kind == "rawdict"
+                return {"blocks": [{"lines": [
+                    {"spans": [{"size": 10.0, "chars": chars}]} for chars in lines]}]}
+        return iter([_Page()])
+
+
+def _chars(text, step=5.0, word_gap=4.0):
+    """Characters laid out left to right; a space in ``text`` becomes a wider
+    gap. The PDF's own (unreliable) spaces are emitted inside words."""
+    out, x = [], 0.0
+    for ch in text:
+        if ch == " ":
+            x += word_gap
+            continue
+        out.append({"c": ch, "bbox": (x, 0, x + step, 10)})
+        out.append({"c": " ", "bbox": (x + step, 0, x + step, 10)})  # junk space
+        x += step
+    return out
+
+
+def test_letter_spaced_rebuild_uses_positions_not_pdf_spaces():
+    from disscheck.checkers.text_repair import rebuild_letter_spaced
+    doc = _FakeDoc([_chars("data breaches for years"), _chars("C ha pter 1: Intro")])
+    pages, note = rebuild_letter_spaced(doc)
+    lines = pages[0].splitlines()
+    assert lines[0] == "data breaches for years"
+    assert lines[1].startswith("Chapter 1:")            # split heading word repaired
+    assert "letter-spaced" in note
+
+
+def test_mixed_subset_span_decodes_per_character_by_width():
+    # "(API)" set in one span whose parentheses come from one same-named
+    # subset and letters from another: code 39 is "(" (333 wide) in one and
+    # "c" (444 wide) in the other; the set width picks the right one.
+    from disscheck.checkers.text_repair import _best_decoding
+    letters = ({39: "c", 13: "A", 28: "P", 9: "I", 40: "x"},
+               {39: 444, 13: 722, 28: 556, 9: 333, 40: 500})
+    parens = ({39: "(", 13: "n", 28: "R", 9: "O", 40: ")"},
+              {39: 333, 13: 500, 28: 667, 9: 722, 40: 333})
+    codes = [chr(c) for c in (39, 13, 28, 9, 40)]
+    set_widths = [333, 722, 556, 333, 333]
+    assert "".join(_best_decoding(codes, set_widths, [letters, parens])) == "(API)"
+
+
+def test_lookalike_glyphs_prefer_ascii_then_typography():
+    from disscheck.checkers.text_repair import _char_preference
+    assert min(["Đ", "D", "Ð"], key=_char_preference) == "D"
+    assert min(["‐", "-", "\xad"], key=_char_preference) == "-"
+    assert min(["‒", "–"], key=_char_preference) == "–"

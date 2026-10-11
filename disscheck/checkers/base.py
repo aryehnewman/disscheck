@@ -287,6 +287,11 @@ _BACK_MATTER_PATTERN = re.compile(
 )
 
 
+# (path, mtime, size) -> (pages, repair note): text-layer repair is costly
+# (outline matching), and each checker builds its own loader.
+_REPAIR_CACHE: Dict[tuple, tuple] = {}
+
+
 def chapter_split_warnings(chapter_map: Dict[int, dict],
                            expected=(1, 2, 3, 4, 5)) -> Tuple[List[str], List[str]]:
     """(problems, notes) for a chapter map.
@@ -346,6 +351,7 @@ class PDFContentLoader:
         self._outline_full: Optional[List] = None  # list of (level, title, page0)
         self._page_offsets: Optional[List[int]] = None  # char offset of each page
         self._text_headings: Optional[List[str]] = None  # font-detected headings
+        self.text_repair_note: Optional[str] = None      # set if the text layer was repaired
 
     def _load_pdf(self):
         if self._pages is not None:
@@ -385,7 +391,19 @@ class PDFContentLoader:
         # Real (centered, bold) section headings from the page layout. Used only
         # to bound *length* measurements when the PDF has no usable outline, so a
         # section that over-runs into later sections isn't measured as too long.
-        self._text_headings = self._detect_centered_headings(doc)
+        # A broken text layer (fonts without a Unicode map, letter-by-letter
+        # extraction) is repaired here when possible; see text_repair. The
+        # layout heading detector reads the raw spans, so for a repaired
+        # document it is skipped (it only bounds length measurements).
+        from .text_repair import repair
+        st = self.pdf_path.stat()
+        key = (str(self.pdf_path.resolve()), st.st_mtime_ns, st.st_size)
+        if key not in _REPAIR_CACHE:   # every checker opens the PDF; repair once
+            _REPAIR_CACHE[key] = repair(doc, self._pages)
+        self._pages, self.text_repair_note = _REPAIR_CACHE[key]
+        self._pages = list(self._pages)
+        self._text_headings = ([] if self.text_repair_note
+                               else self._detect_centered_headings(doc))
         doc.close()
         self._full_text = "\n\n".join(self._pages)
         # Character offset where each page's text starts within _full_text
@@ -671,30 +689,14 @@ class PDFContentLoader:
 
         Some PDFs embed fonts without a Unicode mapping (extraction yields
         control characters and glyph codes), some extract one character at a
-        time ("C Y B E R"), and scanned PDFs have almost no text at all. Every
-        check would then grade gibberish. Thresholds come from the pilot corpus,
-        where readable papers sit at <=0.05% control characters, <=5% one-letter
-        tokens and >=50% plain lowercase words, and broken ones far outside.
+        time ("C Y B E R"), and scanned PDFs have almost no text at all. The
+        first two are repaired on load when possible (``text_repair``); this
+        reports what is still unreviewable afterwards, since every check would
+        otherwise grade gibberish.
         """
+        from .text_repair import quality, problem
         self._load_pdf()
-        text = self._full_text or ""
-        tokens = text.split()
-        n = len(tokens)
-        if n < 3000:
-            return (f"only {n:,} words of extractable text -- likely a scanned PDF; "
-                    "it needs OCR before it can be reviewed")
-        ctrl = sum(1 for c in text if ord(c) < 32 and c not in "\n\r\t") / len(text)
-        wordlike = sum(1 for t in tokens if re.fullmatch(r"[a-z]{2,}[.,;:]?", t)) / n
-        if ctrl > 0.02 or wordlike < 0.25:
-            return ("the text layer is garbled (fonts without a Unicode mapping: "
-                    f"{ctrl:.0%} control characters, {wordlike:.0%} readable words); "
-                    "it needs OCR before it can be reviewed")
-        single = sum(1 for t in tokens if len(t) == 1 and t.isalpha()) / n
-        if single > 0.25:
-            return (f"the text extracts letter by letter ({single:.0%} one-letter "
-                    "tokens, e.g. 'C Y B E R'); it needs OCR or re-export before it "
-                    "can be reviewed")
-        return None
+        return problem(quality(self._full_text or ""))
 
     def chapter_map(self) -> Dict[int, dict]:
         """Detected chapters in document order: {num: {first_page, last_page,

@@ -35,6 +35,7 @@ FROZEN_FILES = [
     "disscheck/checkers/dynamic_checker.py",
     "disscheck/checkers/handbook_parser.py",
     "disscheck/checkers/base.py",
+    "disscheck/checkers/text_repair.py",
     "disscheck/checkers/scoring.py",
     "disscheck/checkers/severity.py",
     "disscheck/checkers/llm_provider.py",
