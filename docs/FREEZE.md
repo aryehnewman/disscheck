@@ -1,4 +1,4 @@
-# Code freeze: `study-freeze-2026-10-11`
+# Code freeze: `study-freeze-2026-10-11b`
 
 Frozen 2026-10-11. Results from runs on this tag are comparable;
 any change to a file below means a new freeze. Every eval JSON records the git
@@ -12,7 +12,8 @@ commit it ran on (`run_info.git_commit`); verify a checkout with
 | `disscheck/checkers/quality.py` | `cb87385b3e87526b9037f4ca013694d82209f9bdbb629a0f895077297dc0aae1` |
 | `disscheck/checkers/dynamic_checker.py` | `d5c4822dc39a35869b43503e34fccd10c337146838fafee1578d588ef8b4b3ff` |
 | `disscheck/checkers/handbook_parser.py` | `301ee3a5b888e30bbdc25905087cf5e65c48d3e71a18554b0bc69b19da931da3` |
-| `disscheck/checkers/base.py` | `10ce88f24ff5192ba0372fe9a1cb005ce37edf57804ad9f5baed750872d501dc` |
+| `disscheck/checkers/base.py` | `c65a3fc9549cec7e944c5f95e8e12dfd9a4a39f4c7429f6030f33115f24e014b` |
+| `disscheck/checkers/text_repair.py` | `a98346607098483ec939445f3b25a547dea2198f001d36e8a5b781901d4cbbdf` |
 | `disscheck/checkers/scoring.py` | `160b53b567876f954a75fef5c2c0e234a48548e40a8f8da582d0cdd2657661e0` |
 | `disscheck/checkers/severity.py` | `1db7207bb4c5ba1c6777b15a832e0c4e89cddd35408537d9cfe8677ad382fa37` |
 | `disscheck/checkers/llm_provider.py` | `40db5bbd19e30aca24ce42270e07103bc1abbe1eaccc3a6f45e1c242d37daa40` |
