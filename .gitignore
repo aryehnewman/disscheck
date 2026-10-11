@@ -32,3 +32,6 @@ ratings*.json
 # details) and the unpublished paper draft (double-blind review).
 examples/*.pdf
 paper/
+
+# The dissertation corpus (third-party PDFs, author names): local only, never committed.
+corpus/
