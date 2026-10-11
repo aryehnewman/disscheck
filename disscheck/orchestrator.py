@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
 from .config import Config
-from .checkers.base import CheckResult
+from .checkers.base import CheckResult, PDFContentLoader, chapter_split_warnings
 from .checkers.call_stats import CallStats
 from .checkers.llm_provider import describe_settings
 from .checkers.handbook_parser import HandbookParser, HandbookRequirements
@@ -114,6 +114,11 @@ class Evaluator:
         stats = CallStats()
         run_config = replace(self.config, call_stats=stats)
 
+        # Show how the PDF was split into chapters before any LLM call: every
+        # check reads chapter text, so a bad split silently grades the wrong
+        # pages. Deterministic, no API cost.
+        split = _chapter_split(draft, [c.number for c in requirements.chapters])
+
         # 1) Handbook / rubric compliance, chapter by chapter.
         for chapter_spec in requirements.chapters:
             if chapter_spec.number not in chapters_to_check:
@@ -148,6 +153,7 @@ class Evaluator:
         result.timestamp = datetime.now().isoformat()
         result.duration_seconds = round(time.time() - start, 1)
         result.run_info = self._run_info(run_config, stats, started_at)
+        result.run_info["chapter_split"] = split
         _warn_if_incomplete(result.run_info)
         return result, check_results
 
@@ -223,3 +229,39 @@ def _warn_if_incomplete(info: dict):
         for sample in c.get("error_samples", [])[:3]:
             print(f"!!   error: {sample}")
         print("!" * 70)
+
+
+class UnreadablePDFError(ValueError):
+    """The PDF's text layer can't be reviewed (garbled fonts, scan, letter-spaced)."""
+
+
+def _chapter_split(draft: Path, expected: List[int]) -> dict:
+    """Print the chapter map and any split problems; return them for run_info.
+
+    Raises UnreadablePDFError -- before any LLM call is paid for -- when the
+    text layer is garbage, since every check would grade gibberish.
+    """
+    try:
+        loader = PDFContentLoader(str(draft))
+        unreadable = loader.text_layer_problem()
+    except Exception as e:  # noqa: BLE001 - the checkers will report a bad PDF
+        print(f"\n(chapter map unavailable: {e})")
+        return {}
+    if unreadable:
+        raise UnreadablePDFError(f"{draft.name}: {unreadable}. Skipped; no API calls made.")
+    cmap = loader.chapter_map()
+    problems, notes = chapter_split_warnings(cmap, expected=tuple(expected))
+    print("\nChapter map (PDF pages · words):")
+    for num, c in cmap.items():
+        print(f"  Ch{num}: pages {c['first_page']:>3}-{c['last_page']:<3} "
+              f"({c['pages']:>2} pp) · {c['words']:>6,} words")
+    for note in notes:
+        print(f"  note: {note}")
+    if problems:
+        print("!" * 70)
+        print("!! CHAPTER SPLIT LOOKS WRONG -- checks will read the wrong pages:")
+        for prob in problems:
+            print(f"!!   - {prob}")
+        print("!" * 70)
+    return {"chapters": {str(k): v for k, v in cmap.items()},
+            "problems": problems, "notes": notes}

@@ -215,7 +215,7 @@ def check_table(papers: List[dict]) -> Table:
 def accounting_table(papers: List[dict]) -> Table:
     head = ["paper", "variant", "set", "model_id", "effort", "calls", "errors", "refusals",
             "truncated", "retries", "input tokens", "output tokens", "cost USD",
-            "complete", "lost passes", "seconds"]
+            "complete", "lost passes", "seconds", "chapter split problems"]
     rows, tot = [], [0] * 7
     for p in papers:
         info = p.get("run_info") or {}
@@ -227,12 +227,14 @@ def accounting_table(papers: List[dict]) -> Table:
                      info.get("model_id", ""), info.get("effort") or "", *vals,
                      c.get("cost_usd", ""), "" if not c else ("yes" if c.get("complete") else "NO"),
                      "; ".join(c.get("failed_passes", [])),
-                     (p.get("summary") or {}).get("duration_seconds", "")])
+                     (p.get("summary") or {}).get("duration_seconds", ""),
+                     "; ".join((info.get("chapter_split") or {}).get("problems", []))])
     costs = [_num(r[12]) for r in rows]
     known = [c for c in costs if c is not None]
     rows.append(["TOTAL", "", "", "", "", *tot,
                  round(sum(known), 4) if known else "",
-                 f"{sum(r[13] == 'NO' for r in rows)} incomplete", "", ""])
+                 f"{sum(r[13] == 'NO' for r in rows)} incomplete", "", "",
+                 f"{sum(bool(r[16]) for r in rows)} with split problems"])
     return head, rows
 
 

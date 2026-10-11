@@ -13,7 +13,7 @@ import re
 import json
 from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from enum import Enum
 
 try:
@@ -232,19 +232,50 @@ def section_heading_pattern(section_name: str) -> re.Pattern:
 # detection latch onto the first TOC entry instead, so every chapter resolves to
 # the first few pages of the document.
 _CHAPTER_PATTERN_STRICT = re.compile(r'Chapter\s*(\d+)\s*[–—\-]', re.IGNORECASE)
-# Fallback: bare "Chapter N" (used only if the strict form finds nothing).
-_CHAPTER_PATTERN_LOOSE = re.compile(r'\bChapter\s*(\d+)\b', re.IGNORECASE)
+# Chapter numbers as dissertations write them: "4", "IV", "Four" / "FOUR".
+_NUMBER_WORDS = ("one", "two", "three", "four", "five", "six", "seven", "eight",
+                 "nine", "ten", "eleven", "twelve")
+_ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8,
+          "IX": 9, "X": 10, "XI": 11, "XII": 12}
+_CHAPTER_NUM = (r'(\d{1,2}|' + "|".join(sorted(_ROMAN, key=len, reverse=True)) + "|"
+                + "|".join(w.capitalize() for w in _NUMBER_WORDS) + "|"
+                + "|".join(w.upper() for w in _NUMBER_WORDS) + ")")
 
-# A real chapter *heading* at the start of a line: "Chapter N" followed by a
-# separator, a capitalised title word, or the end of the line. This is what
-# distinguishes a heading ("Chapter 2: Literature Review", "Chapter 2\nLiterature
-# Review") from a prose cross-reference ("Chapter 3 introduces the methodology"),
-# so the split lands on the real heading -- not on an "Organization of the
-# Remaining Chapters" sentence that names the next chapter.
+
+def chapter_number(token: str) -> int:
+    """'4' / 'IV' / 'Four' / 'FOUR' -> 4."""
+    if token.isdigit():
+        return int(token)
+    if token.upper() in _ROMAN and token.isupper():
+        return _ROMAN[token.upper()]
+    return _NUMBER_WORDS.index(token.lower()) + 1
+
+
+# Fallback: bare "Chapter N" (used only if the strict form finds nothing).
+_CHAPTER_PATTERN_LOOSE = re.compile(r'\b(?:Chapter|CHAPTER|chapter)\s*' + _CHAPTER_NUM + r'\b')
+
+# A real chapter *heading* at the start of a line: "Chapter N" (or "CHAPTER N")
+# followed by a separator, a capitalised title word, or the end of the line.
+# This is what distinguishes a heading ("Chapter 2: Literature Review",
+# "CHAPTER TWO\nLITERATURE REVIEW") from a prose cross-reference ("Chapter 3
+# introduces the methodology"), so the split lands on the real heading -- not on
+# an "Organization of the Remaining Chapters" sentence that names the next one.
 _CHAPTER_HEADING = re.compile(
-    r'(?m)^[ \t]*Chapter[ \t]+(\d+)\b'
+    r'(?m)^[ \t]*(?:Chapter|CHAPTER)[ \t]*' + _CHAPTER_NUM + r'\b'
     r'(?:[ \t]*[:.–—-]|[ \t]*$|[ \t]+[A-Z])'
 )
+
+# A table-of-contents entry that sits on a page the TOC-page test misses (the
+# last line or two of a TOC): dot / ellipsis leaders, or a gap, then a page
+# number at the end of the line.
+_TOC_ENTRY_TAIL = re.compile(r'(?:[.…·_]{3,}[ \t]*|[ \t]{2,}|\t)\d{1,3}[ \t]*$')
+
+# A heading-shaped line that runs on into a sentence: an "Organization of the
+# Study" roadmap entry such as "Chapter 2: Literature Review—provides a
+# description of ...". The title is followed by an en/em dash (or a spaced
+# hyphen) and then lowercase prose; a real heading line ends at its title.
+# Hyphenated title words ("Socio-technical") are unaffected.
+_ROADMAP_RUNON = re.compile(r'(?:[–—]|[ \t]-[ \t])[ \t]*[a-z]')
 
 # Standalone back-matter headings. The last chapter has no following "Chapter N"
 # boundary, so it would otherwise run to EOF and absorb the reference list and
@@ -254,6 +285,44 @@ _BACK_MATTER_PATTERN = re.compile(
     r'\n[ \t]*(?:References|Bibliography|Works\s+Cited|Appendices|Appendix(?:\s+[A-Z0-9]+)?)[ \t]*\n',
     re.IGNORECASE,
 )
+
+
+def chapter_split_warnings(chapter_map: Dict[int, dict],
+                           expected=(1, 2, 3, 4, 5)) -> Tuple[List[str], List[str]]:
+    """(problems, notes) for a chapter map.
+
+    Problems are signs the split itself is wrong -- every chapter is then
+    reviewed on the wrong text: an expected chapter missing, chapters out of
+    document order, or a chapter too short to be one (a roadmap sentence
+    picked as its heading). Notes are worth a glance but often genuine: a
+    chapter spanning more than 40 PDF pages or holding most of the text (long
+    literature reviews and data chapters are real), or more chapters than the
+    rubric expects.
+    """
+    problems: List[str] = []
+    notes: List[str] = []
+    missing = [n for n in expected if n not in chapter_map]
+    if missing:
+        problems.append(f"chapter(s) {', '.join(map(str, missing))} not found")
+    nums = list(chapter_map)                      # document order
+    if nums != sorted(nums):
+        problems.append(f"chapters out of order ({' '.join(f'Ch{n}' for n in nums)})")
+    total = sum(c["words"] for c in chapter_map.values()) or 1
+    for n, c in chapter_map.items():
+        if c["words"] < 400:
+            problems.append(f"Ch{n} is only {c['words']} words (pages "
+                            f"{c['first_page']}-{c['last_page']})")
+        if len(chapter_map) >= 3 and c["words"] / total > 0.65:
+            # A swallowed neighbour also leaves a stub or a missing chapter
+            # (caught above); on its own this is usually a genuinely long review.
+            notes.append(f"Ch{n} holds {c['words'] / total:.0%} of all chapter text")
+        if c["pages"] > 40:
+            notes.append(f"Ch{n} spans {c['pages']} PDF pages")
+    extra = [n for n in chapter_map if n not in expected]
+    if extra and expected:
+        notes.append(f"{len(chapter_map)} chapters found; rubric covers "
+                     f"{', '.join(f'Ch{n}' for n in expected)}")
+    return problems, notes
 
 
 class PDFContentLoader:
@@ -306,7 +375,10 @@ class PDFContentLoader:
                     continue
                 self._outline.append((level, t))
                 # PyMuPDF outline pages are 1-based; store a 0-based index.
-                self._outline_full.append((level, t, max(0, page - 1)))
+                # page < 1 means the bookmark has no valid target; keep it as
+                # -1 so boundary detection skips it rather than pinning it to
+                # page 1 (one paper's bookmarks all pointed at page -1).
+                self._outline_full.append((level, t, page - 1 if page >= 1 else -1))
         except Exception:  # noqa: BLE001 - no/malformed outline is fine
             self._outline = []
             self._outline_full = []
@@ -476,10 +548,10 @@ class PDFContentLoader:
         on ``page_idx``, or None if it isn't found on that page."""
         page_text = self._pages[page_idx]
         for m in _CHAPTER_HEADING.finditer(page_text):
-            if int(m.group(1)) == num:
+            if chapter_number(m.group(1)) == num:
                 return self._page_offsets[page_idx] + m.start()
         for m in _CHAPTER_PATTERN_LOOSE.finditer(page_text):
-            if int(m.group(1)) == num:
+            if chapter_number(m.group(1)) == num:
                 return self._page_offsets[page_idx] + m.start()
         return None
 
@@ -498,49 +570,55 @@ class PDFContentLoader:
             found: Dict[int, int] = {}
             for page_idx, page_text in enumerate(self._pages):
                 for m in self._custom_pattern.finditer(page_text):
-                    found.setdefault(int(m.group(1)), offsets[page_idx] + m.start())
+                    found.setdefault(chapter_number(m.group(1)), offsets[page_idx] + m.start())
             self._chapter_boundaries = found
             return self._chapter_boundaries
 
-        # 1) Prefer a real PDF outline/bookmarks: they list the real chapter
-        # headings with correct pages, skipping the table of contents. Resolve
-        # each to the heading's character offset on its page.
-        outline_bounds: Dict[int, int] = {}
+        # 1) PDF outline/bookmarks: chapter entries resolved to the heading's
+        # character offset on their page. Bookmarks are candidates like any
+        # other, not the answer: outlines are often partial, some point at
+        # invalid pages, and Word bookmarks a roadmap styled as headings. Only
+        # entries whose heading is actually on the target page are kept.
+        outline_matches: List[tuple] = []
         for _level, title, page0 in (self._outline_full or []):
             m = _CHAPTER_PATTERN_LOOSE.search(title)
             if m and 0 <= page0 < len(self._pages):
-                num = int(m.group(1))
-                if num in outline_bounds:
-                    continue
+                num = chapter_number(m.group(1))
                 off = self._chapter_heading_offset(page0, num)
-                outline_bounds[num] = off if off is not None else offsets[page0]
-        if outline_bounds:
-            self._chapter_boundaries = outline_bounds
-            return self._chapter_boundaries
+                if off is not None:
+                    outline_matches.append((num, off))
 
-        # 2) No usable outline: scan page text (skipping the table of contents)
-        # for a real "Chapter N" *heading* -- one followed by a title, separator
-        # or line end. This excludes both the TOC and prose cross-references such
-        # as "Chapter 2 provides a literature review" (a lowercase continuation).
+        # 2) Scan page text (skipping the table of contents) for a real
+        # "Chapter N" *heading* -- one followed by a title, separator or line
+        # end. This excludes both the TOC and prose cross-references such as
+        # "Chapter 2 provides a literature review" (a lowercase continuation).
         def looks_like_toc(text: str) -> bool:
             if "table of contents" in text.lower():
                 return True
-            return len(re.findall(r"\.{4,}\s*\d+", text)) >= 5
+            return len(re.findall(r"[._…]{4,}\s*\d+", text)) >= 5
 
         matches: List[tuple] = []
         for page_idx, page_text in enumerate(self._pages):
             if looks_like_toc(page_text):
                 continue
             for m in _CHAPTER_HEADING.finditer(page_text):
-                matches.append((int(m.group(1)), offsets[page_idx] + m.start()))
-        boundaries = self._choose_boundaries(matches, len(self._full_text))
+                line_end = page_text.find("\n", m.end())
+                rest = page_text[m.end(): line_end if line_end != -1 else len(page_text)]
+                if _ROADMAP_RUNON.search(rest):
+                    continue                    # roadmap sentence, not a heading
+                if _TOC_ENTRY_TAIL.search(rest):
+                    continue                    # stray TOC entry ("... 63")
+                if m.group(0).rstrip().endswith(".") and not rest.strip():
+                    continue                    # a wrapped sentence ending "Chapter 5."
+                matches.append((chapter_number(m.group(1)), offsets[page_idx] + m.start()))
+        boundaries = self._choose_boundaries(matches + outline_matches, len(self._full_text))
 
         # 3) Last resort: the original loose scan.
         if not boundaries:
             matches = []
             for page_idx, page_text in enumerate(self._pages):
                 for m in _CHAPTER_PATTERN_LOOSE.finditer(page_text):
-                    matches.append((int(m.group(1)), offsets[page_idx] + m.start()))
+                    matches.append((chapter_number(m.group(1)), offsets[page_idx] + m.start()))
             boundaries = self._choose_boundaries(matches, len(self._full_text))
 
         self._chapter_boundaries = boundaries
@@ -553,25 +631,87 @@ class PDFContentLoader:
         A real chapter heading is followed by pages of prose before the next
         "Chapter N" heading appears; table-of-contents entries sit within a few
         dozen characters of each other (and a TOC without dot leaders evades the
-        TOC-page check entirely). For each chapter, prefer the earliest candidate
-        whose gap to the next candidate (of ANY chapter) is chapter-sized; if no
-        candidate qualifies, fall back to the one with the largest gap. This
-        stops a dash-separated TOC line ("Chapter 4 - Data Analysis ... 50") from
-        beating the real heading and poisoning every boundary around it.
+        TOC-page check entirely), an "Organization of the Study" roadmap written
+        as heading lines sits a paragraph apart, and a chapter's introduction
+        sometimes repeats a heading-shaped "Chapter 4: Data Analysis" line.
+
+        The choice is made jointly, not chapter by chapter: among all ways to
+        pick one candidate per chapter so that chapters appear in document
+        order, take the one that places the MOST chapters, breaking ties by the
+        most text following the picked headings (each candidate's "gap" is the
+        distance to the next candidate of any chapter). Real headings are
+        followed by whole chapters, so they win over TOC, roadmap and recap
+        lines; requiring document order stops a recap line inside Chapter 5
+        from being taken as Chapter 4's start.
         """
         if not matches:
             return {}
-        ordered = sorted(matches, key=lambda t: t[1])
+        ordered = sorted(set(matches), key=lambda t: t[1])
         by_num: Dict[int, List[tuple]] = {}
         for i, (num, off) in enumerate(ordered):
             next_off = ordered[i + 1][1] if i + 1 < len(ordered) else text_len
             by_num.setdefault(num, []).append((off, next_off - off))
-        min_gap = 300  # TOC entries cluster far tighter than real chapters
-        chosen: Dict[int, int] = {}
-        for num, cands in by_num.items():
-            real = [off for off, gap in cands if gap >= min_gap]
-            chosen[num] = min(real) if real else max(cands, key=lambda c: c[1])[0]
-        return chosen
+
+        # Dynamic programme over chapters in number order. A state is the
+        # offset of the last placed chapter with its (chapters placed, total
+        # gap) score and the picks so far; skipping a chapter keeps the state.
+        states = [(-1, (0, 0), {})]
+        for num in sorted(by_num):
+            placed = []
+            for off, gap in by_num[num]:
+                prior = [s for s in states if s[0] < off]
+                if prior:
+                    last, (count, total), picks = max(prior, key=lambda s: s[1])
+                    placed.append((off, (count + 1, total + gap), {**picks, num: off}))
+            states = states + placed
+        return max(states, key=lambda s: s[1])[2]
+
+    def text_layer_problem(self) -> Optional[str]:
+        """Why the PDF's extractable text can't be reviewed, or None if it's fine.
+
+        Some PDFs embed fonts without a Unicode mapping (extraction yields
+        control characters and glyph codes), some extract one character at a
+        time ("C Y B E R"), and scanned PDFs have almost no text at all. Every
+        check would then grade gibberish. Thresholds come from the pilot corpus,
+        where readable papers sit at <=0.05% control characters, <=5% one-letter
+        tokens and >=50% plain lowercase words, and broken ones far outside.
+        """
+        self._load_pdf()
+        text = self._full_text or ""
+        tokens = text.split()
+        n = len(tokens)
+        if n < 3000:
+            return (f"only {n:,} words of extractable text -- likely a scanned PDF; "
+                    "it needs OCR before it can be reviewed")
+        ctrl = sum(1 for c in text if ord(c) < 32 and c not in "\n\r\t") / len(text)
+        wordlike = sum(1 for t in tokens if re.fullmatch(r"[a-z]{2,}[.,;:]?", t)) / n
+        if ctrl > 0.02 or wordlike < 0.25:
+            return ("the text layer is garbled (fonts without a Unicode mapping: "
+                    f"{ctrl:.0%} control characters, {wordlike:.0%} readable words); "
+                    "it needs OCR before it can be reviewed")
+        single = sum(1 for t in tokens if len(t) == 1 and t.isalpha()) / n
+        if single > 0.25:
+            return (f"the text extracts letter by letter ({single:.0%} one-letter "
+                    "tokens, e.g. 'C Y B E R'); it needs OCR or re-export before it "
+                    "can be reviewed")
+        return None
+
+    def chapter_map(self) -> Dict[int, dict]:
+        """Detected chapters in document order: {num: {first_page, last_page,
+        pages, words}}, with 1-based PDF page numbers -- what to eyeball when a
+        split looks wrong."""
+        import bisect
+        bounds = self._detect_chapter_boundaries()
+        offsets = self._page_offsets
+        out: Dict[int, dict] = {}
+        for num in sorted(bounds, key=bounds.get):
+            text = self.get_chapter_text(num)
+            start = bounds[num]
+            first = bisect.bisect_right(offsets, start)
+            last = bisect.bisect_right(offsets, start + max(len(text) - 1, 0))
+            out[num] = {"first_page": first, "last_page": last,
+                        "pages": last - first + 1, "words": count_words(text)}
+        return out
 
     def get_chapter_text(self, chapter_num: int) -> str:
         """Text from the start of ``chapter_num`` to the next chapter (or EOF)."""

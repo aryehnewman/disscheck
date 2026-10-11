@@ -478,10 +478,11 @@ def test_chapter_boundaries_prefer_real_headings_over_toc():
     chosen = PDFContentLoader._choose_boundaries(matches, 130000)
     assert chosen == {1: 4491, 2: 20145, 3: 57456,
                       4: 61000, 5: 90000, 6: 110000}
-    # A chapter that only appears in the TOC still resolves (best candidate).
+    # A chapter that only appears in the TOC still resolves, and chapters stay
+    # in document order (placing both beats placing only Ch1's real heading).
     only_toc = [(1, 100), (2, 200), (1, 5000)]
     chosen = PDFContentLoader._choose_boundaries(only_toc, 40000)
-    assert chosen[1] == 5000 and chosen[2] == 200
+    assert set(chosen) == {1, 2} and chosen[1] < chosen[2]
 
 
 def test_na_excluded_from_scoring():
@@ -987,3 +988,94 @@ def test_analysis_tables(tmp_path):
     names = openpyxl.load_workbook(out).sheetnames
     for tab in ("Overall", "By category", "By check", "Anchors", "Run accounting", "All checks"):
         assert tab in names
+
+
+# --- chapter splitting (deterministic, no API) -----------------------------
+
+def _loader_from_pages(tmp_path, pages):
+    """A PDFContentLoader over in-memory page texts (no PDF rendering)."""
+    from disscheck.checkers.base import PDFContentLoader
+    stub = tmp_path / "stub.pdf"
+    stub.write_bytes(b"%PDF-1.4\n")
+    L = PDFContentLoader(str(stub))
+    L._pages = list(pages)
+    L._outline, L._outline_full, L._text_headings = [], [], []
+    L._full_text = "\n\n".join(L._pages)
+    L._page_offsets, acc = [], 0
+    for p in L._pages:
+        L._page_offsets.append(acc)
+        acc += len(p) + 2
+    return L
+
+
+_PROSE = ("The study examines how organizations manage risk in practice. " * 120)
+
+
+def test_roadmap_paragraph_is_not_taken_for_chapter_headings(tmp_path):
+    # Chapter 1 ends with an "Organization of the Study" roadmap whose lines
+    # look like headings ("Chapter 2: Literature Review—provides ..."). They
+    # used to become the starts of Ch2 and Ch5, so Ch2 was a 112-word stub and
+    # "Ch5" was really the literature review (corpus regression).
+    from disscheck.checkers.base import chapter_split_warnings
+    pages = [
+        "Chapter 1: Introduction\n" + _PROSE,
+        _PROSE + "\nOrganization of the Study\n"
+        "Chapter 2: Literature Review—provides a description of what was done in the past.\n"
+        "Chapter 3: Research Methodology—a description of the research methodology.\n"
+        "Chapter 4: Data Analysis—reports the data results of the chosen methodology.\n"
+        "Chapter 5: Discussion, Recommendations and Conclusions—summarizes the results.\n",
+        "Chapter 2: Literature Review\n" + _PROSE,
+        "Chapter 3: Research Methodology\n" + _PROSE,
+        "Chapter 4: Data Analysis\n" + _PROSE,
+        "Chapter 5: Discussion, Recommendations, and Conclusions\n" + _PROSE,
+        "References\nAuthor, A. (2020). A source.\n",
+    ]
+    L = _loader_from_pages(tmp_path, pages)
+    cmap = L.chapter_map()
+    assert [c["first_page"] for c in cmap.values()] == [1, 3, 4, 5, 6]
+    assert list(cmap) == [1, 2, 3, 4, 5]
+    assert all(L.get_chapter_text(n).startswith(f"Chapter {n}") for n in cmap)
+    assert "References" not in L.get_chapter_text(5)      # back matter trimmed
+    problems, _ = chapter_split_warnings(cmap)
+    assert problems == []
+
+
+def test_hyphenated_and_dashed_titles_are_still_headings(tmp_path):
+    pages = [
+        "Chapter 1 - Introduction\n" + _PROSE,
+        "Chapter 2: Socio-technical Background\n" + _PROSE,
+        "Chapter 3 — Research Design\n" + _PROSE,
+    ]
+    cmap = _loader_from_pages(tmp_path, pages).chapter_map()
+    assert [c["first_page"] for c in cmap.values()] == [1, 2, 3]
+
+
+def test_out_of_order_pick_moves_to_the_next_real_heading():
+    from disscheck.checkers.base import PDFContentLoader
+    # Ch5's earliest chapter-sized candidate sits inside Ch1 (a stray line);
+    # chapters start in document order, so Ch5 moves to its real heading.
+    matches = [(1, 100), (5, 5000), (2, 20000), (3, 40000), (4, 60000), (5, 80000)]
+    chosen = PDFContentLoader._choose_boundaries(matches, 100000)
+    assert chosen == {1: 100, 2: 20000, 3: 40000, 4: 60000, 5: 80000}
+
+
+def test_chapter_split_warnings_rules():
+    from disscheck.checkers.base import chapter_split_warnings
+
+    def ch(first, last, words):
+        return {"first_page": first, "last_page": last, "pages": last - first + 1,
+                "words": words}
+
+    good = {1: ch(10, 20, 3000), 2: ch(21, 70, 15000), 3: ch(71, 90, 5000),
+            4: ch(91, 120, 8000), 5: ch(121, 130, 2500)}
+    problems, notes = chapter_split_warnings(good)
+    assert problems == [] and notes == ["Ch2 spans 50 PDF pages"]   # long is a note
+
+    stub = {**good, 2: ch(21, 21, 112)}
+    assert any("Ch2 is only 112 words" in p for p in chapter_split_warnings(stub)[0])
+    missing = {k: v for k, v in good.items() if k != 4}
+    assert any("4 not found" in p for p in chapter_split_warnings(missing)[0])
+    swallowed = {**good, 4: ch(91, 230, 60000)}
+    assert any("Ch4 holds" in p for p in chapter_split_warnings(swallowed)[1])   # a note
+    out_of_order = {1: good[1], 5: good[5], 2: good[2], 3: good[3], 4: good[4]}
+    assert any("out of order" in p for p in chapter_split_warnings(out_of_order)[0])
