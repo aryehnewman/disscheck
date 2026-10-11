@@ -224,11 +224,15 @@ def _font_table(doc, xref: int) -> Tuple[str, Optional[Dict[int, str]], int]:
     if not exact:
         return ps, None, len(order)
     table: Dict[int, str] = {}
+    glyf = emb["glyf"] if "glyf" in emb else None
     for gid, gname in enumerate(order):
         try:
             ch = exact.get(_outline_key(emb, gname)) or _near_match(near, emb, gname)
         except Exception:  # noqa: BLE001
             ch = None
+        if not ch and gid and glyf is not None and glyf[gname].numberOfContours == 0 \
+                and emb["hmtx"][gname][0] > 0:
+            ch = " "        # a blank glyph with an advance is whitespace (thin space etc.)
         if ch:
             table[gid] = ch
     return ps, table, len(order)
@@ -449,18 +453,25 @@ def decode_unmapped_fonts(doc) -> Optional[Tuple[List[str], str]]:
             for line in block.get("lines", []):
                 text = ""
                 for span in line.get("spans", []):
-                    chars = span.get("chars", [])
-                    codes = [ch["c"] for ch in chars]
+                    all_chars = span.get("chars", [])
                     candidates = by_name.get(span.get("font", ""))
                     if candidates:
+                        # Spaces PyMuPDF inserts into wide (justified) gaps are
+                        # real U+0020, not glyph codes -- decoding them as
+                        # code 32 turned them into "C". Keep them as spaces.
+                        chars = [ch for ch in all_chars if not ch.get("synthetic")]
+                        codes = [ch["c"] for ch in chars]
                         size = span.get("size") or 10
                         set_widths = [(ch["bbox"][2] - ch["bbox"][0]) * 1000 / size for ch in chars]
-                        decoded = _best_decoding(codes, set_widths, candidates)
+                        decoded = iter(_best_decoding(codes, set_widths, candidates))
                         n_chars += len(codes)
-                        n_decoded += sum(1 for c in decoded if c)
-                        text += "".join(decoded)
+                        pieces = [" " if ch.get("synthetic") else next(decoded) for ch in all_chars]
+                        n_decoded += sum(1 for ch, p in zip(all_chars, pieces)
+                                         if p and not ch.get("synthetic"))
+                        text += "".join(pieces)
                     else:
-                        text += "".join(c for c in codes if not (len(c) == 1 and ord(c) < 32))
+                        text += "".join(ch["c"] for ch in all_chars
+                                        if not (len(ch["c"]) == 1 and ord(ch["c"]) < 32))
                 lines.append(text)
         pages.append("\n".join(lines) + ("\n" if lines else ""))
     matched = sum(1 for _ps, t, _n in tables.values() if t)
@@ -495,14 +506,19 @@ def _best_decoding(codes: List[str], set_widths: List[float], candidates) -> Lis
     # One span can mix subsets ("(API)": parentheses from one, letters from
     # another) when they share a name and size; a character whose set width
     # only another subset declares is decoded with that subset.
+    # A character whose width fits no subset that decodes it is dropped rather
+    # than borrowing a letter from a subset whose width says it is not that
+    # letter (that turned thin spaces into "C").
     out = []
     for c, w in zip(codes, set_widths):
         table, cw = best
         if not fits(cw, c, w):
-            for t2, cw2 in candidates:
-                if fits(cw2, c, w) and ord(c) in t2:
-                    table = t2
-                    break
+            decoding = next((t2 for t2, cw2 in candidates
+                             if fits(cw2, c, w) and ord(c) in t2), None)
+            if decoding is not None:
+                table = decoding
+            elif any(fits(cw2, c, w) for _t2, cw2 in candidates):
+                table = {}
         out.append(table.get(ord(c), ""))
     return out
 
