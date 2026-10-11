@@ -251,6 +251,8 @@ def _chapter_split(draft: Path, expected: List[int]) -> dict:
         raise UnreadablePDFError(f"{draft.name}: {unreadable}. Skipped; no API calls made.")
     cmap = loader.chapter_map()
     problems, notes = chapter_split_warnings(cmap, expected=tuple(expected))
+    if loader.text_repair_note:
+        print(f"\nText layer repaired: {loader.text_repair_note}")
     print("\nChapter map (PDF pages · words):")
     for num, c in cmap.items():
         print(f"  Ch{num}: pages {c['first_page']:>3}-{c['last_page']:<3} "
@@ -264,4 +266,5 @@ def _chapter_split(draft: Path, expected: List[int]) -> dict:
             print(f"!!   - {prob}")
         print("!" * 70)
     return {"chapters": {str(k): v for k, v in cmap.items()},
-            "problems": problems, "notes": notes}
+            "problems": problems, "notes": notes,
+            "text_repair": loader.text_repair_note}
