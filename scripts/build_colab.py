@@ -150,7 +150,7 @@ import base64, glob, io, json, os, subprocess, sys, tarfile
 def _find_payload():
     # In Colab, ask the frontend for this notebook's own JSON, metadata included.
     try:
-        from google.colab import _message
+        from google.colab import _message  # pyright: ignore[reportMissingImports]
         nb = _message.blocking_request("get_ipynb", request="", timeout_sec=60)["ipynb"]
         return nb["metadata"]["disscheck"]["payload"]
     except Exception:
@@ -223,7 +223,7 @@ if MODEL == "gemini":
 key = os.environ.get(ENV_KEY)
 if not key:
     try:
-        from google.colab import userdata
+        from google.colab import userdata  # pyright: ignore[reportMissingImports]
         key = userdata.get(ENV_KEY)
     except Exception:
         key = None
@@ -270,7 +270,7 @@ Run the cell and pick your PDF. *(Running locally instead of Colab? It grabs a P
 import os
 
 try:
-    from google.colab import files
+    from google.colab import files  # pyright: ignore[reportMissingImports]
     print("Choose your dissertation draft PDF…")
     uploaded = files.upload()
     assert uploaded, "No file selected — run this cell again and pick a PDF."
@@ -312,7 +312,7 @@ if RUBRIC == "marymount-dsc":
     print("✅ Using bundled Marymount DSc handbook requirements.")
 elif RUBRIC == "upload-pdf":
     try:
-        from google.colab import files
+        from google.colab import files  # pyright: ignore[reportMissingImports]
         print("Choose a handbook PDF…")
         hb = files.upload()
         handbook_path = next(iter(hb)) if hb else None
@@ -379,7 +379,7 @@ import os
 
 if DOWNLOAD_FILES:
     try:
-        from google.colab import files
+        from google.colab import files  # pyright: ignore[reportMissingImports]
         files.download(report_path)
         files.download(csv_path)
     except ImportError:                   # not on Colab — files are local
