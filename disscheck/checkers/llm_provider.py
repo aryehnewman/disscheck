@@ -281,9 +281,12 @@ class LLMProvider:
             kwargs["extra_body"] = extra
             kwargs["max_tokens"] = max(max_tokens, 64000)
         elif thinking_budget:
-            # Fixed-budget models (Haiku 4.5): max_tokens must exceed the budget.
+            # Fixed-budget models (Haiku 4.5): thinking counts against
+            # max_tokens, so the answer's own allowance goes on top of the
+            # budget -- otherwise a long answer (the defense review) truncates
+            # and a retry's larger max_tokens never takes effect.
             kwargs["thinking"] = {"type": "enabled", "budget_tokens": thinking_budget}
-            kwargs["max_tokens"] = max(max_tokens, thinking_budget + 6000)
+            kwargs["max_tokens"] = min(thinking_budget + max(max_tokens, 6000), 64000)
         else:
             kwargs["max_tokens"] = max_tokens
         with self.client.messages.stream(**kwargs) as stream:
