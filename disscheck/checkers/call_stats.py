@@ -20,8 +20,8 @@ from typing import Dict, List, Optional
 # Anthropic model table; Google Gemini API pricing (3.8 Flash rises to
 # 1.50 / 7.50 on 2027-01-01; 3.1 Pro is 4 / 18 above 200K-token prompts);
 # OpenAI pricing (GPT-6 Astra, GPT-6.1 Sol; both higher above 272K-token
-# prompts); xAI, Qwen and Moonshot price cards. A model missing here (DeepSeek:
-# peak / off-peak pricing since Aug 2026; GLM) reports cost_usd = None.
+# prompts); xAI, Qwen, Moonshot and DeepSeek price cards. A model missing here
+# (GLM) reports cost_usd = None.
 PRICES_PER_MTOK: Dict[str, tuple] = {
     "claude-fable-5-1": (10.00, 50.00),
     "claude-opus-5-5": (4.00, 20.00),
@@ -36,6 +36,8 @@ PRICES_PER_MTOK: Dict[str, tuple] = {
     "grok-4.7": (2.00, 6.00),
     "qwen3.8-max": (2.00, 6.00),
     "kimi-k3": (3.00, 15.00),
+    # Peak rate; off-peak is half (0.66 / 1.98), so this is an upper bound.
+    "deepseek-v4-pro": (1.32, 3.96),
 }
 
 

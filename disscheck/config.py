@@ -89,8 +89,12 @@ DEFAULT_MODELS: Dict[str, ModelSpec] = {
                          send_temperature=False),
     # --- OpenAI-compatible vendors (same SDK, different base_url + key) ---
     "grok": ModelSpec("openai", "grok-4.7", "XAI_API_KEY", "https://api.x.ai/v1"),
+    # DeepSeek V4 Pro may think by default (sources disagree), and thinking
+    # counts against max_tokens -- so take the reasoning path for its 64k
+    # output headroom. No effort is sent unless --effort is given (vendor
+    # default); temperature is sent but ignored while thinking.
     "deepseek": ModelSpec("openai", "deepseek-v4-pro", "DEEPSEEK_API_KEY",
-                          "https://api.deepseek.com"),
+                          "https://api.deepseek.com", reasoning="reasoning_effort"),
     "qwen": ModelSpec("openai", "qwen3.8-max", "DASHSCOPE_API_KEY",
                       "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
     "glm": ModelSpec("openai", "glm-4.6", "ZHIPUAI_API_KEY",      # not re-checked
