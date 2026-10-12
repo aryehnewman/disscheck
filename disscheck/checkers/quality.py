@@ -865,9 +865,11 @@ Judge the work's actual soundness. State issues plainly and specifically, ground
 
     def _emit_committee_results(self, chapter_name: str, pub_results: dict):
         for key, label in self._COMMITTEE_ASPECTS:
-            if key not in pub_results:
+            data = pub_results.get(key)
+            if not isinstance(data, dict):
+                # Missing, or null (DeepSeek V4 Pro once returned a dimension as
+                # null): nothing to record, and indexing it would crash the paper.
                 continue
-            data = pub_results[key]
             status_str = data.get("status", "UNKNOWN").upper()
             grade = data.get("grade")
             assessment = data.get("chair_assessment", data.get("assessment", "No assessment"))
