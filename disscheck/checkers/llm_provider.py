@@ -312,8 +312,10 @@ class LLMProvider:
         full_prompt = f"{system_prompt}\n\n{user_prompt}"
         gen_config = {
             "temperature": temperature,
-            # Gemini needs generous limits for complex JSON responses.
-            "max_output_tokens": max(max_tokens, 8000),
+            # Gemini 3.x thinks by default and thinking counts against this
+            # cap; at 8000, Flash truncated some compliance passes on every
+            # retry and lost them. Billing is per token used, not allowed.
+            "max_output_tokens": max(max_tokens, 64000),
         }
         if json_mode:
             gen_config["response_mime_type"] = "application/json"
