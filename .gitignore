@@ -19,6 +19,8 @@ dev/
 *.eval.json
 ratings*.csv
 ratings*.json
+# The analysis notebook's severity-coding sheets quote dissertations by name.
+severity_coding*.csv
 
 # OS / editor
 .DS_Store
