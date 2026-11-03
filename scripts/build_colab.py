@@ -99,7 +99,7 @@ def build_notebook(payload: str, variant: str = "standalone") -> dict:
     cells = [
         md(f"""# 🎓 Can an LLM Judge Your Dissertation?
 
-**disscheck** puts your dissertation in front of an LLM committee and tells you whether you're ready for defense.
+**disscheck** puts your dissertation in front of an LLM committee and gives you specific, page-referenced feedback: what is missing, where, and how to fix it.
 
 Upload your paper **as it currently stands**. It runs three kinds of checks:
 
@@ -109,7 +109,11 @@ Upload your paper **as it currently stands**. It runs three kinds of checks:
 
 You get **three scores and a visual report card right here in the notebook** — the feedback is yours to take or leave. Edit your paper, re-upload, run again.
 
-**All you need:** an API key (a free Gemini key works) · your PDF · optionally a handbook.
+**Read it as feedback, not a grade.** In a study of 92 Marymount DSc dissertations reviewed by eight models, 20 of them also graded blind by a doctoral researcher, the models' feedback was usually judged worth acting on, but their scores did not track the expert's grades. The scores are useful for watching a draft improve between runs, not for predicting what a committee will decide.
+
+**All you need:** an API key (a paid key is best for an unpublished draft: free tiers may use what you send to improve their products) · your PDF · optionally a handbook.
+
+*disscheck is an independent project, not affiliated with or endorsed by Marymount University. Its Marymount rubric is one reading of the handbook.*
 
 <details><summary>📖 <b>How it works under the hood</b> (click to expand)</summary>
 
@@ -130,13 +134,13 @@ You get **three scores and a visual report card right here in the notebook** —
 | **Quality** | Is the writing at doctoral standard? | mean over the writing dimensions |
 | **Deep** | Is this sound, significant research? | average of the whole-document review (④+⑤) |
 
-Each score gets a PASS / WARN / FAIL band, every failed check comes with a suggested action, and the run ends with verdict-level calls: *would this pass a defense?*, *is it publishable?*, *does it demonstrate independent research capability?*
+Each score gets a PASS / WARN / FAIL band and every failed check comes with a suggested action. The run also asks the questions a committee would (*would this pass a defense?*, *is it publishable?*); read those answers as a list of risks to address, not as a prediction.
 
 {selfcontained_note} Works in Google Colab and local Jupyter (VS Code).
 
-⏱️ A complete **free** review (gemini-3.5-flash-lite) takes ~35–50 minutes; a billed key on the pro model ~15–25.
+⏱️ A full review on a billed key takes roughly 15–25 minutes and costs about $0.60 on Gemini 3.8 Flash (the default), $0.15 on Flash-Lite, or $1.80 on Pro at list prices. A free-tier key must pace itself and takes ~35–50 minutes on Flash-Lite.
 
-🔒 **Privacy:** your paper's text goes to the LLM provider you pick — that's how the review works. The notebook stores nothing; PDF and key live only in your temporary session. Results are LLM judgments: treat them as a demanding pre-submission review, not an official verdict, and expect a few points of run-to-run variation.
+🔒 **Privacy:** your paper's text goes to the LLM provider you pick — that's how the review works. On a free-tier Gemini key, Google may use what you send to improve its products; a billed key (or Vertex AI, see Tips) does not. The notebook stores nothing; PDF and key live only in your temporary session. Results are LLM judgments: treat them as a demanding pre-submission review, not an official verdict, and expect a few points of run-to-run variation.
 </details>
 
 ---"""),
@@ -185,27 +189,29 @@ print("\\n✅ disscheck unpacked (build {stamp}). On to Step 2.")""" if standalo
 print("\\n✅ disscheck installed. On to Step 2.")"""),
         md("""## Step 2 · Your API key
 
-**Free path:** get a Gemini key at **https://aistudio.google.com/apikey** (any Gmail, no credit card) → run the cell → paste it. Done.
+Get a Gemini key at **https://aistudio.google.com/apikey** → run the cell → paste it. For an unpublished draft, turn on billing for the key first: free-tier prompts may be used to improve Google's products. *(Free tier? Tick `FREE_TIER_KEY` and pick `gemini-3.5-flash-lite`.)*
 
 <details><summary>📖 <b>Models, other providers, free-tier limits</b></summary>
 
-disscheck was tested and tuned on **Gemini 3.1 Pro** (needs a key with billing). Other models and providers work too — pick in the cell's dropdowns:
+In the study, **Gemini 3.8 Flash** gave feedback as useful as Gemini 3.1 Pro at about a third of the cost, so it is the default. Pick in the cell's dropdowns (costs are list prices per full dissertation, from the study runs):
 
-| Choice | Free-tier limits | Good for |
+| Choice | Cost | Notes |
 |---|---|---|
-| `gemini-3.5-flash-lite` *(default)* | 15/min · 500/day | a **complete free review** of a full dissertation |
-| `gemini-3.7-flash` | 5/min · 20/day | best free quality — a quick **sample** (~20 checks/day) |
-| `gemini-3.1-pro-preview` | ⛔ not on free tier | the strongest reviews — billed keys |
-| `claude` / `chatgpt` | — | paid; set MODEL and use that provider's key |
+| `gemini-3.8-flash` *(default)* | ~$0.60 | feedback rated useful on 65% of papers |
+| `gemini-3.1-pro-preview` | ~$1.80 | as useful as Flash (65%); not on the free tier |
+| `gemini-3.5-flash-lite` | ~$0.15 | fits a free-tier daily quota, but caught few of the problems an expert found (16%) |
+| `claude` (Opus 5.5) | ~$3.55 | the most useful feedback in the study (80%); set MODEL and use an Anthropic key |
+| `chatgpt` (GPT-6.1 Sol) | ~$0.93 | useful on 60%; set MODEL and use an OpenAI key |
 
-The notebook paces calls to your model's rate limit automatically and verifies your exact key + model combination before doing anything expensive. Check your own limits at https://aistudio.google.com/rate-limit.
+The notebook verifies your exact key + model combination before doing anything expensive. On a free-tier key, tick `FREE_TIER_KEY` so calls are paced under the per-minute limit; check your limits at https://aistudio.google.com/rate-limit.
 
 **Tip:** store the key in Colab's 🔑 **Secrets** as `GOOGLE_API_KEY` (Notebook access on) and this cell finds it automatically — no pasting.
 </details>"""),
         code("""#@title Set model + API key { display-mode: "form" }
 MODEL = "gemini" #@param ["gemini", "claude", "chatgpt"]
-#@markdown Free key? Keep the default. Billed key? Pick `gemini-3.1-pro-preview` for the strongest review.
-GEMINI_MODEL = "gemini-3.5-flash-lite" #@param ["gemini-3.5-flash-lite", "gemini-3.7-flash", "gemini-3.1-pro-preview"]
+#@markdown Billed key: keep the default. Free-tier key: pick `gemini-3.5-flash-lite` and tick FREE_TIER_KEY.
+GEMINI_MODEL = "gemini-3.8-flash" #@param ["gemini-3.8-flash", "gemini-3.1-pro-preview", "gemini-3.5-flash-lite"]
+FREE_TIER_KEY = False #@param {type:"boolean"}
 
 import os
 from getpass import getpass
@@ -216,8 +222,8 @@ ENV_KEY = {"gemini": "GOOGLE_API_KEY",
 if MODEL == "gemini":
     os.environ["DISSCHECK_MODEL_ID_GEMINI"] = GEMINI_MODEL
     # Free-tier keys allow ~10 requests/min: pace the ~200-call review to
-    # glide under that instead of burning 429 retries. Paid pro = no throttle.
-    os.environ["DISSCHECK_MIN_CALL_INTERVAL"] = "6.5" if "flash" in GEMINI_MODEL else "0"
+    # glide under that instead of burning 429 retries. Billed keys = no throttle.
+    os.environ["DISSCHECK_MIN_CALL_INTERVAL"] = "6.5" if FREE_TIER_KEY else "0"
 
 # Use an already-set env var or a Colab Secret if present; otherwise prompt.
 key = os.environ.get(ENV_KEY)
@@ -255,11 +261,11 @@ try:
 except Exception as e:
     msg = str(e)
     del os.environ[ENV_KEY]
-    if MODEL == "gemini" and ("429" in msg or "quota" in msg.lower()) and "pro" in GEMINI_MODEL:
+    if MODEL == "gemini" and ("429" in msg or "quota" in msg.lower()) and "lite" not in GEMINI_MODEL:
         raise SystemExit(
-            "❌ Your key looks like a FREE-TIER key, which cannot use "
-            f"{GEMINI_MODEL}.\\n   Fix: re-run this cell with GEMINI_MODEL set to "
-            "'gemini-3.5-flash-lite' (free, full review), or enable billing on your Google AI key.")
+            "❌ Your key looks like a FREE-TIER key, which cannot run a full review on "
+            f"{GEMINI_MODEL}.\\n   Fix: enable billing on your Google AI key, or re-run this cell with "
+            "GEMINI_MODEL set to 'gemini-3.5-flash-lite' and FREE_TIER_KEY ticked.")
     raise SystemExit(f"❌ Key check failed for {ENV_KEY} — paste it again. ({msg[:300]})")
 
 print(f"✅ Key verified — model '{MODEL}' ({chosen}) is ready.")"""),
@@ -405,7 +411,12 @@ else:
   ```python
   result, feedback_items, requirements = evaluator.run(draft_path, chapters=[1, 2, 3])
   ```
-- **Free-tier daily quota** — a full review makes ~200 requests. On the free tier, `gemini-3.5-flash-lite` allows 500/day (a full run fits); `gemini-3.7-flash` allows only 20/day (sample only). If quota errors pile up mid-run, the day's allowance is spent — wait for the daily reset (midnight Pacific) or use a second free key, and re-run.
+- **Free-tier daily quota** — a full review makes ~200 requests. On the free tier, `gemini-3.5-flash-lite` allows enough for a full run; the larger models allow far fewer, so a full review needs billing. If quota errors pile up mid-run, the day's allowance is spent — wait for the daily reset (midnight Pacific) and re-run.
+- **Vertex AI key** (Google Cloud, starts with `AQ.`) — run this before Step 2, then paste the Vertex key as `GOOGLE_API_KEY`. Vertex does not use your prompts to improve Google's products:
+  ```python
+  import os
+  os.environ["GOOGLE_GENAI_USE_VERTEXAI"] = "true"
+  ```
 - **Results vary run to run** — LLM judgments aren't deterministic. For anything high-stakes, run more than once or compare models, and treat the deep-review grades as a demanding target, not a pass/fail bar.
 </details>"""),
     ]
