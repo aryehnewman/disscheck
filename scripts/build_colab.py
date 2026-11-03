@@ -138,7 +138,7 @@ Each score gets a PASS / WARN / FAIL band and every failed check comes with a su
 
 {selfcontained_note} Works in Google Colab and local Jupyter (VS Code).
 
-⏱️ A full review on a billed key takes roughly 15–25 minutes and costs about $0.60 on Gemini 3.8 Flash (the default), $0.15 on Flash-Lite, or $1.80 on Pro at list prices. A free-tier key must pace itself and takes ~35–50 minutes on Flash-Lite.
+⏱️ On a billed key a full review takes about 13 minutes and $0.60 on Gemini 3.8 Flash (the default), 2 minutes and $0.15 on Flash-Lite, or 20 minutes and $1.80 on Pro (list prices, study medians). A free-tier key must pace itself and takes ~35–50 minutes on Flash-Lite.
 
 🔒 **Privacy:** your paper's text goes to the LLM provider you pick — that's how the review works. On a free-tier Gemini key, Google may use what you send to improve its products; a billed key (or Vertex AI, see Tips) does not. The notebook stores nothing; PDF and key live only in your temporary session. Results are LLM judgments: treat them as a demanding pre-submission review, not an official verdict, and expect a few points of run-to-run variation.
 </details>
