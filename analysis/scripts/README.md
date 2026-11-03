@@ -17,6 +17,7 @@ The data is not in the repository. Each script expects, under the repo root:
 | `gt_segments.py` | Coarse agreement: the author's grades by consensus fifth, top/bottom-k overlap, AUC, extremes | `python gt_segments.py REPO AGENT_CSV` |
 | `gt_buckets.py` | Which score (compliance, writing quality, deep) tracks the author's grades and pass/fail | `python gt_buckets.py REPO` |
 | `gt_check_alignment.py` | Which rubric checks track the author's grades; each model's scale compression | `python gt_check_alignment.py REPO` |
+| `gt_sensitivity_exposed.py` | Agreement with the author with and without papers whose model scores were seen before blinding | `python gt_sensitivity_exposed.py REPO ID [ID ...]` |
 | `gt_compare_holistic.py` | Whole-dissertation agent grades vs the author and vs the pipeline | `python gt_compare_holistic.py REPO AGENT_CSV` |
 | `compare_agent_runs.py` | Agent run 1 vs run 2 on the same papers: Spearman, ICC(2,1), mean difference | `python compare_agent_runs.py RUN1_CSV RUN2_CSV` |
 | `paper_figures.py` | The paper's figures (PDF, IEEE column width) and LaTeX tables | `python paper_figures.py REPO OUT_DIR` |
