@@ -3,6 +3,64 @@
 Status: **draft for review.** Pins the design before spending compute so the
 analysis is decided up front (pre-registration style).
 
+## As run (November 2026)
+
+The study ran differently from the plan below. The plan is kept as written so
+the deviations are visible.
+
+- **Models: 8, not 11 variants.** Gemini 3.1 Pro, Gemini 3.8 Flash, Gemini 3.5
+  Flash-Lite, Claude Opus 5.5, Claude Sonnet 5.5, Claude Haiku 4.5, GPT-6.1 Sol
+  and DeepSeek V4 Pro, each at its default reasoning setting. No thinking
+  ablation, and no repeat runs, so there is no noise-floor layer.
+- **Corpus: 92 scored.** 101 PDFs, minus 5 development papers (used to build
+  the tool), 1 anchor paper (its human grade informed the deep-score method),
+  3 papers whose chapters could not be located, and 1 file that was not a
+  dissertation.
+- **Human layer: blind holistic grades, not a finding census.** One doctoral
+  researcher graded 20 study papers (4 per fifth of the model consensus rank)
+  on 0-100 without seeing any model output, then rated each model's most
+  severe criticisms as useful / partly useful / not useful and listed the
+  paper's main concerns. Two faculty raters are to grade 5 of the 20 for
+  human-human agreement. A paper passes at 60+ (WARN counts as a pass).
+- **Golden-set labels are not published.** The development and anchor papers'
+  human grades stay local.
+
+### Limitations (as run)
+
+- **Single primary rater** for the 20 grades and the usefulness ratings; the
+  faculty subset is pending.
+- **Rater exposure.** 6 of the 20 papers had appeared with model scores in an
+  early notebook table before blinding was added (the rater reports not having
+  seen it); a sensitivity analysis without them is reported. The named
+  feedback workbooks were on disk before grading; each blind grade was
+  recorded before its workbook was opened. One blind grade was recoded from 60
+  to 55 to match the rater's own blind FAIL verdict.
+- **Text-layer repair.** 4 papers had broken PDF text layers and were repaired
+  deterministically (font glyph matching or rebuilding words from character
+  positions; no OCR, no LLM). Residual artifacts lowered mostly their writing
+  grades. They were kept and excluded from the human sample.
+- **Serving endpoint change.** The Gemini 3.1 Pro and 3.8 Flash study runs
+  started on an AI Studio key and finished on a Vertex AI key (23 papers on
+  AI Studio). Same model IDs and frozen code; `run_info` does not record the
+  endpoint, so the split is identified by timestamps.
+- **Pipeline version change.** Budget-thinking models (Haiku) shared the reply
+  limit with their thinking, which cut off the long whole-document review. The
+  fix (reply limit = thinking budget + answer room) shipped before the Haiku
+  study run, so Haiku ran on the fixed code; each result's `run_info` records
+  its commit. Even so, 5 Haiku
+  papers lost the defense-readiness review, and their deep score rests on the
+  research-rigor review alone. 3 Gemini Flash papers each lost one compliance
+  section to truncation.
+- **Refusals.** Only Claude models refused, all on offensive-security topics:
+  Opus refused calls on 4 of 92 papers and Sonnet on 1. Refused sections are
+  recorded with no grade, not rerun.
+- **Check-name drift.** Haiku rewords about 6% of compliance check names; the
+  analysis maps them back to the handbook names.
+- **Haiku generation.** Haiku 4.5 is a generation older than Sonnet and Opus
+  5.5, so Haiku-vs-Claude differences mix model size with generation.
+- **Usefulness ratings for Haiku** cover 15 of the 20 papers (it was added
+  after the first 5 were rated).
+
 ## Research questions
 
 - **RQ1 — Divergence.** Given the same dissertation, do different LLMs (and
