@@ -29,11 +29,14 @@ severity_coding*.csv
 
 # Keep the bundled defaults (they are package data, not a parse cache)
 !disscheck/defaults/*.requirements.json
+!skills/*/reference/*.requirements.json
 
 # Kept local, not published: the third-party handbook PDF (staff contact
 # details) and the unpublished paper draft (double-blind review).
 examples/*.pdf
 paper/
+# Recruitment email and survey drafts (survey awaits IRB review).
+outreach/
 
 # The dissertation corpus (third-party PDFs, author names): local only, never committed.
 corpus/
