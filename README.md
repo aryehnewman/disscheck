@@ -53,16 +53,18 @@ On a **free-tier** Gemini key, use `--model gemini-flash-lite` and set `DISSCHEC
 
 ## What the study found
 
+**So far: the feedback is useful, but the final score does not tell you what passes.** These are the results to date. The work is ongoing, and we are still looking for a score that tracks real outcomes.
+
 Eight models reviewed 92 Marymount Cybersecurity DSc dissertations (all approved by their committees). A doctoral researcher graded 20 of them blind, without seeing any model output, then rated each model's most severe criticisms and listed each paper's main concerns. Details: [docs/study_design.md](docs/study_design.md).
 
 - **The feedback was usually worth acting on.** The most useful model's criticisms were rated useful on 80% of the papers, and on papers the expert failed, the best models' feedback was useful on every one.
 - **The models found the problems.** Six of the eight models flagged 74–93% of the concerns the expert listed.
-- **The scores did not track the expert's grades.** Rank correlation with the expert ranged from −0.03 to 0.26, and pass/fail agreement was at or below chance (Cohen's kappa −0.32 to 0.15). Re-weighting the checks, calibrating and rank-mapping did not fix it.
+- **The scores did not track what passes.** All 92 dissertations were approved by their committees, yet the models' scores would pass anywhere from 22% to 99% of them. Against the expert's blind grades, rank correlation ranged from −0.03 to 0.26, and pass/fail agreement was at or below chance (Cohen's kappa −0.32 to 0.15). Re-weighting the checks, calibrating and rank-mapping did not fix it.
 - **The models agreed with each other.** Kendall's W = 0.80 across the eight models on the 92 papers, so the disagreement with the expert is systematic, not noise: the models compress every paper into a narrow band, and they often treat a methodological gap as fatal where the expert treated it as minor.
 
-Per model, on the 20 blind-graded papers (cost is list price per full dissertation, from the study runs):
+Per model. "Feedback useful" and "Concerns found" are on the 20 blind-graded papers. "Would pass" is the share of all 92 papers that the model's deep score puts at 60 or above, the pass line; every one of those papers was in fact approved by its committee. Cost is list price per full dissertation, from the study runs.
 
-| `--model` | Model | Cost | Feedback useful | Concerns found | Deep-score pass rate (92 papers, 60+) |
+| `--model` | Model | Cost | Feedback useful | Concerns found | Would pass (of the 92 approved papers) |
 |---|---|---:|---:|---:|---:|
 | `gemini-flash-lite` | Gemini 3.5 Flash-Lite | $0.15 | 40% | 16% | 99% |
 | `gemini-flash` | Gemini 3.8 Flash | $0.60 | 65% | 79% | 58% |
@@ -111,9 +113,11 @@ MOONSHOT_API_KEY=...      # --model kimi (Kimi K3)
 ## Usage
 
 ```bash
-disscheck DRAFT [--handbook HANDBOOK] [--model KEY] [--effort LEVEL]
-                [--chapters N ...] [--no-quality] [--no-committee] [--no-defense-review]
-                [-o report.json] [--rating-sheet ratings.csv] [-q]
+disscheck DRAFT [--handbook HANDBOOK] [--model KEY] [--effort LEVEL] [--api-key KEY]
+                [--chapters N ...] [--no-quality] [--no-committee]
+                [--no-defense-review] [--no-rigor-review] [--no-cache]
+                [--report-dir DIR] [--open] [-o report.json]
+                [--rating-sheet ratings.csv] [--rate-all] [-q]
 ```
 
 | Flag | Meaning |
@@ -122,11 +126,15 @@ disscheck DRAFT [--handbook HANDBOOK] [--model KEY] [--effort LEVEL]
 | `--handbook` | Handbook **PDF** (parsed by LLM) or a pre-parsed **`.json`**. Omit to use the generic rubric. |
 | `--model` | A model registry key from `disscheck/config.py` -- e.g. `gemini` (default), `gemini-flash`, `gemini-flash-lite`, `fable`, `claude`, `sonnet`, `haiku`, `chatgpt`, `gpt-astra`, `deepseek`, `kimi`. |
 | `--effort` | Reasoning effort for models that have one (`low`/`medium`/`high`/`xhigh`/`max`; Kimi: `low`/`high`/`max`). Default: the vendor's. |
+| `--api-key` | API key for the chosen model. Default: read from the environment or `.env`. |
 | `--chapters` | Restrict to specific chapter numbers. |
 | `--no-quality` | Skip the quality + committee pass (handbook compliance only). |
 | `--no-committee` | Keep quality checks but skip the per-chapter committee-chair review. |
 | `--no-defense-review` | Skip the whole-document defense-readiness review (gap/contribution, coherence, evidence, limitations). |
+| `--no-rigor-review` | Skip the whole-document research-rigor review (statistics, sample adequacy, validity, generalizability, novelty). |
 | `--no-cache` | Re-parse the handbook instead of using its cached `.requirements.json`. |
+| `--report-dir` | Write the full report set into this folder: HTML report card, Markdown report, CSV of every check, and the result JSON. |
+| `--open` | With `--report-dir`: open the HTML report card in your browser. |
 | `-o, --output` | Save the full `EvaluationResult` as JSON. |
 | `--rating-sheet` | Export every feedback item to a rating sheet (`.csv` or `.json`) for human evaluation. |
 | `--rate-all` | Include PASS items in the rating sheet (default: only WARN/FAIL). |
