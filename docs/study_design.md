@@ -12,10 +12,10 @@ the deviations are visible.
   Flash-Lite, Claude Opus 5.5, Claude Sonnet 5.5, Claude Haiku 4.5, GPT-6.1 Sol
   and DeepSeek V4 Pro, each at its default reasoning setting. No thinking
   ablation, and no repeat runs, so there is no noise-floor layer.
-- **Corpus: 92 scored.** 101 PDFs, minus 5 development papers (used to build
-  the tool), 1 anchor paper (its human grade informed the deep-score method),
-  3 papers whose chapters could not be located, and 1 file that was not a
-  dissertation.
+- **Corpus: 92 scored.** 103 dissertations collected (a ProQuest abstract
+  export that was not a dissertation was dropped first), minus 7 development
+  papers (used to build the tool), 1 anchor paper (its human grade informed
+  the deep-score method) and 3 papers whose chapters could not be located.
 - **Human layer: blind holistic grades, not a finding census.** One doctoral
   researcher graded 20 study papers (4 per fifth of the model consensus rank)
   on 0-100 without seeing any model output, then rated each model's most
