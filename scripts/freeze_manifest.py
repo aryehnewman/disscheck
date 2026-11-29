@@ -4,7 +4,7 @@ Write docs/FREEZE.md: a fingerprint of everything that determines a score.
 
 A study run is only comparable to another if the prompts, rubric, model IDs
 and scoring settings are identical. This records them -- SHA-256 of every
-prompt-bearing / scoring source file and of the bundled rubrics, the full model
+prompt-bearing / scoring source file and of the bundled rubric, the full model
 registry, and the scoring configuration -- so a later run can be checked
 against the freeze (``--check`` exits 1 if anything drifted).
 
@@ -41,8 +41,10 @@ FROZEN_FILES = [
     "disscheck/checkers/llm_provider.py",
     "disscheck/config.py",
     "disscheck/defaults/generic_dissertation.requirements.json",
-    "disscheck/defaults/marymount_dsc.requirements.json",
 ]
+# The study also froze the rubric parsed from the program's handbook. That file
+# is not distributed (the handbook is the university's document), so it is not
+# checked here; docs/FREEZE.md keeps its SHA-256.
 
 
 def sha(path: Path) -> str:

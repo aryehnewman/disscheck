@@ -87,7 +87,10 @@ the deviations are visible.
 
 - ~100 dissertation PDFs. The **5 fine-tuning/dev papers are held out**. Study
   set = the remaining **~95**.
-- Handbook held constant: Marymount DSc rubric (cached requirements JSON).
+- Handbook held constant: one rubric, parsed from the program's dissertation
+  handbook (cached requirements JSON). The rubric is not in this repository,
+  because the handbook is the university's document; `docs/FREEZE.md` records
+  its SHA-256.
 
 ## Scoring model
 

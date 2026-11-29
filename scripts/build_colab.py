@@ -2,8 +2,7 @@
 """
 Build the self-contained Colab notebook (disscheck_colab.ipynb).
 
-The standalone notebook embeds the ENTIRE disscheck package (plus the bundled
-Marymount DSc handbook requirements) as a base64 zip inside its install cell,
+The standalone notebook embeds the ENTIRE disscheck package in its metadata,
 so anyone with the .ipynb file can run a full review with NO git clone, NO
 GitHub access, and no repo at all -- the notebook IS the distribution.
 
@@ -24,11 +23,6 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "disscheck_colab.ipynb"
 
-# The bundled handbook ships under this name inside the payload zip; the
-# notebook's Step 4 dropdown points at it.
-BUNDLED_HANDBOOK_SRC = REPO / "disscheck" / "defaults" / "marymount_dsc.requirements.json"
-BUNDLED_HANDBOOK_DST = "bundled/marymount_dsc_handbook.requirements.json"
-
 # Colab dependencies. Version floors mirror requirements.txt; openpyxl is a
 # scripts-only dependency and is deliberately excluded.
 PIP_DEPS = ("pymupdf>=1.24.0", "python-dotenv>=1.0.0", "openai>=1.0.0",
@@ -37,7 +31,7 @@ PIP_DEPS = ("pymupdf>=1.24.0", "python-dotenv>=1.0.0", "openai>=1.0.0",
 
 
 def build_payload() -> str:
-    """Pack the package (+ bundled handbook) as tar.xz, base85-encoded.
+    """Pack the package as tar.xz, base85-encoded.
 
     The blob is stored in the NOTEBOOK METADATA, not in a cell: no notebook
     UI renders metadata, so the install cell stays human-readable while the
@@ -52,7 +46,6 @@ def build_payload() -> str:
             if f.suffix not in (".py", ".json"):
                 continue
             tf.add(f, f.relative_to(REPO).as_posix())
-        tf.add(BUNDLED_HANDBOOK_SRC, BUNDLED_HANDBOOK_DST)
     return base64.b85encode(buf.getvalue()).decode("ascii")
 
 
@@ -84,9 +77,7 @@ def build_notebook(payload: str, variant: str = "standalone") -> dict:
     variant="standalone": the tool ships embedded in the notebook metadata.
     variant="git":        Step 1 pip-installs from GitHub instead (kept in
                           sync automatically because everything else here is
-                          shared). The bundled-rubric option only exists in
-                          the standalone payload, so the git variant offers
-                          generic/upload only.
+                          shared).
     """
     stamp = version_stamp()
     standalone = variant == "standalone"
@@ -103,7 +94,7 @@ def build_notebook(payload: str, variant: str = "standalone") -> dict:
 
 Upload your paper **as it currently stands**. It runs three kinds of checks:
 
-1. **📋 Handbook** — does it meet your university's requirements? *(optional — upload your handbook, or use the built-in rubric)*
+1. **📋 Handbook** — does it meet your university's requirements? *(optional — upload your handbook and the rules are read from it, or use the generic rubric)*
 2. **✍️ Writing quality** — grammar, structure, APA/formatting, and the other writing dimensions.
 3. **🔬 Deep research** — is the contribution significant, and are there real problems underneath?
 
@@ -113,12 +104,12 @@ You get **three scores and a visual report card right here in the notebook** —
 
 **All you need:** an API key (a paid key is best for an unpublished draft: free tiers may use what you send to improve their products) · your PDF · optionally a handbook.
 
-*disscheck is an independent project, not affiliated with or endorsed by Marymount University. Its Marymount rubric is one reading of the handbook.*
+*disscheck is an independent project, not affiliated with or endorsed by Marymount University.*
 
 <details><summary>📖 <b>How it works under the hood</b> (click to expand)</summary>
 
 ```
- your PDF ──▶ ① Handbook compliance   every required section & element, chapter by chapter (~130 checks)
+ your PDF ──▶ ① Handbook compliance   every required section & element, chapter by chapter
               ② Writing quality      grammar · citations · clarity · contradictions · terminology (per chapter)
               ③ Committee review     originality · methodology · command of literature · rigor (per chapter)
               ④ Defense readiness    the whole-document questions a committee actually decides on
@@ -294,29 +285,18 @@ except ImportError:                       # not on Colab — VS Code / Jupyter
     assert os.path.exists(draft_path), f"File not found: {draft_path}"
 
 print(f"\\n✅ Draft ready: {draft_path}")"""),
-        md("""## Step 4 · The rubric
+        md("""## Step 4 · The rubric *(optional)*
 
-**Default: the Marymount Cybersecurity DSc handbook** — bundled, nothing to upload. Just run the cell.
+**Default: the generic doctoral rubric** — works for any dissertation; just run the cell.
 
-Other universities: pick `generic` (works for any dissertation) or `upload-pdf` to grade against your own handbook (parsed once with the LLM, ~a minute).""" if standalone else """## Step 4 · The rubric *(optional)*
-
-**Default: the generic doctoral rubric** — just run the cell. Or pick `upload-pdf` to grade against your own university handbook (parsed once with the LLM, ~a minute)."""),
-        code(("""#@title Pick rubric { display-mode: "form" }
-RUBRIC = "marymount-dsc" #@param ["marymount-dsc", "generic", "upload-pdf"]
-""" if standalone else """#@title Pick rubric { display-mode: "form" }
+**Your own university's handbook:** pick `upload-pdf` and choose the handbook PDF. The LLM reads the handbook and works out its rules on the spot (~a minute), then grades your draft against them. No university's rules ship with disscheck."""),
+        code("""#@title Pick rubric { display-mode: "form" }
 RUBRIC = "generic" #@param ["generic", "upload-pdf"]
-""") + """
+
 import os
 
 handbook_path = None
-if RUBRIC == "marymount-dsc":
-    # `dest` is where Step 1 unpacked the payload (/content on Colab).
-    handbook_path = os.path.join(
-        globals().get("dest", "/content"),
-        "bundled", "marymount_dsc_handbook.requirements.json")
-    assert os.path.exists(handbook_path), "Run Step 1 first."
-    print("✅ Using bundled Marymount DSc handbook requirements.")
-elif RUBRIC == "upload-pdf":
+if RUBRIC == "upload-pdf":
     try:
         from google.colab import files  # pyright: ignore[reportMissingImports]
         print("Choose a handbook PDF…")

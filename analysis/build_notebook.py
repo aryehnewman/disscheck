@@ -210,9 +210,11 @@ def blind(df, col="paper"):
 # Handbook check names. A model sometimes rewords a compliance check's name in its reply (Haiku 4.5
 # often appends the requirement text: "Frame the Gap: Briefly summarize ..."), which would split one
 # check into several. Map "<handbook name>: <anything>" back to the handbook's name.
-_REQ = next((Path(p) for p in ("disscheck/defaults/marymount_dsc.requirements.json",
-                               "../disscheck/defaults/marymount_dsc.requirements.json",
-                               "marymount_dsc.requirements.json") if Path(p).exists()), None)
+# The study's handbook rubric is not distributed with the repository; put your copy next to
+# this notebook as handbook.requirements.json (git ignores it).
+_REQ = next((Path(p) for p in ("handbook.requirements.json",
+                               "analysis/handbook.requirements.json")
+             if Path(p).exists()), None)
 REQ_NAMES = set()
 
 
@@ -283,7 +285,8 @@ graded = checks[checks["verdict"] != "N/A"].copy()
 print(f"Analysing {LABEL} on the {SET} set: {summary['paper'].nunique()} papers, "
       f"{len(checks):,} checks ({len(checks) - len(graded):,} N/A), cost ${pick['cost'].sum():.2f}")
 if not REQ_NAMES:
-    print("Handbook rules file not found: compliance check names are used as the models wrote them.")
+    print("Handbook rules file (handbook.requirements.json) not found: compliance check names "
+          "are used as the models wrote them.")
 elif _renamed[0]:
     print(f"{_renamed[0]:,} compliance checks whose name a model had reworded were matched back to the handbook's name.")
 if len(MODEL_IDS) > 1:
@@ -1929,8 +1932,8 @@ The handbook compliance checks only test what the handbook requires. The whole-d
 review (defense readiness + research rigor) judges what a committee would. A dimension the deep
 review fails often **and** the handbook never mentions is a candidate for the next handbook.
 
-Coverage below was judged against the Marymount DSc handbook (40 requirements,
-`disscheck/defaults/marymount_dsc.requirements.json`). The pattern to look for: the handbook
+Coverage below was judged against the program's handbook (40 requirements; the parsed
+rubric is not distributed with this repository). The pattern to look for: the handbook
 asks students to **plan** rigor in Chapter 3 (threats to validity, tests, instruments,
 sampling) but rarely to **demonstrate** it in Chapters 4–5 — where the deep review fails papers.
 These are LLM priorities; validate them with faculty before proposing changes.

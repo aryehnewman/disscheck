@@ -19,7 +19,12 @@ commit it ran on (`run_info.git_commit`); verify a checkout with
 | `disscheck/checkers/llm_provider.py` | `9e8226faf2944f58449e92810f0a5223662ee03c2760f6c2a6ef2f0e7cc55767` |
 | `disscheck/config.py` | `a4b8d68ab6813cfbce8b0e77f177276a48bcaca1531b0b52f29ec9d5dd4b552a` |
 | `disscheck/defaults/generic_dissertation.requirements.json` | `26da71a884c04308ec4a1a73b3f32b02c50f11e9d42d8d4f1610990646babb6d` |
-| `disscheck/defaults/marymount_dsc.requirements.json` | `8a470a4f913b4c0276cab636348230432d1e504740cef21918629cf0074018de` |
+
+The study's handbook compliance checks used one more frozen file: the rubric
+parsed from the program's dissertation handbook (SHA-256
+`8a470a4f913b4c0276cab636348230432d1e504740cef21918629cf0074018de`). It is not
+distributed with this repository, because the handbook is the university's
+document, so `--check` does not cover it.
 
 ## Model registry
 

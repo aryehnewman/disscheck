@@ -7,7 +7,6 @@ handbook is given, a bundled generic doctoral rubric is used instead.
 
 Examples:
   disscheck draft.pdf --report-dir report/ --open     # what the Colab notebook does
-  disscheck draft.pdf --handbook marymount-dsc --report-dir report/
   disscheck draft.pdf
   disscheck draft.pdf --handbook handbook.pdf
   disscheck draft.pdf --handbook handbook.pdf --model claude --chapters 1 2
@@ -44,8 +43,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("draft", help="Path to the dissertation draft PDF (required)")
     p.add_argument("--handbook", default=None,
-                   help="Path to the university handbook PDF (or a pre-parsed .json), or a "
-                        "built-in rubric name: 'marymount-dsc' or 'generic'. "
+                   help="Path to the university handbook PDF (its requirements are read by "
+                        "the LLM on first use and cached), or a pre-parsed .json. "
                         "If omitted, the bundled generic doctoral rubric is used.")
     p.add_argument("--model", default=None, choices=sorted(DEFAULT_MODELS),
                    help="LLM to use (default: from config / DISSCHECK_MODEL).")

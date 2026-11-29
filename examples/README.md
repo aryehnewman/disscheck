@@ -11,13 +11,8 @@ disscheck SOME_DRAFT.pdf --handbook path/to/handbook.pdf
 The first run parses the handbook with an LLM and writes a cache next to the PDF:
 `path/to/handbook.requirements.json`. That JSON is a fully editable rubric you can
 hand-tune and reuse with `--handbook <that>.json` (no re-parsing, no API cost).
-
-## Built-in Marymount rubric
-
-`--handbook marymount-dsc` uses the requirements parsed from the Marymount University
-Cybersecurity D.Sc. handbook (Fall 2025), shipped as
-`disscheck/defaults/marymount_dsc.requirements.json`. Only the parsed requirements are
-included, not the handbook itself.
+No university's handbook or parsed rubric ships with disscheck; the rules always come
+from the handbook you supply.
 
 ## Generic rubric (no handbook)
 

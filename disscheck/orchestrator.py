@@ -32,13 +32,6 @@ from .checkers.quality import GeneralQualityChecker
 from .checkers.scoring import Scorer, EvaluationResult
 
 DEFAULTS_PATH = Path(__file__).parent / "defaults" / "generic_dissertation.requirements.json"
-# Rubrics shipped with the package, selectable by name instead of a path
-# (``--handbook marymount-dsc``). The Marymount set is the parsed Cybersecurity
-# DSc handbook (Fall 2025) -- the requirements only, no handbook text.
-BUILTIN_RUBRICS = {
-    "generic": DEFAULTS_PATH,
-    "marymount-dsc": Path(__file__).parent / "defaults" / "marymount_dsc.requirements.json",
-}
 
 
 class Evaluator:
@@ -63,11 +56,6 @@ class Evaluator:
         if not handbook_path or handbook_path == "generic":
             print("No handbook provided -- using the bundled generic doctoral rubric.")
             return self.load_default_requirements()
-        if handbook_path in BUILTIN_RUBRICS:
-            print(f"Using the built-in '{handbook_path}' rubric.")
-            reqs = HandbookRequirements.load(str(BUILTIN_RUBRICS[handbook_path]))
-            reqs.source = "handbook"
-            return reqs
 
         hp = Path(handbook_path)
         if not hp.exists():

@@ -1,6 +1,6 @@
 ---
 name: dissertation-review
-description: Review a doctoral dissertation (or a full draft) the way a committee member would, and return specific, prioritized feedback - each problem with where it is, the evidence, and a fix. Use when someone asks for feedback on a dissertation PDF, especially a Marymount DSc in Cybersecurity dissertation. Gives feedback, not a grade.
+description: Review a doctoral dissertation (or a full draft) the way a committee member would, and return specific, prioritized feedback - each problem with where it is, the evidence, and a fix. Use when someone asks for feedback on a dissertation PDF. Can also check it against the program's handbook when the user supplies one. Gives feedback, not a grade.
 ---
 
 # Dissertation review
@@ -17,7 +17,7 @@ expert's grades. Give a score only if the user explicitly asks, and repeat that 
 if the user hasn't acknowledged it, especially for unpublished drafts.
 
 **Not official:** disscheck is an independent project, not affiliated with or endorsed by Marymount University.
-The handbook requirements in `reference/` are one reading of the handbook, not the program's own checklist.
+A handbook check (reviewer C) is one reading of the handbook the user supplies, not the program's own checklist.
 
 ## Step 1: prepare the text
 
@@ -29,15 +29,19 @@ This writes `full.txt` (the whole text with `[page N]` markers), `ch1.txt` ... `
 and `chapters.json` (chapter page ranges and split warnings). If it reports a TEXT LAYER PROBLEM, tell the user
 the PDF's text can't be read reliably and stop. If Python or PyMuPDF is unavailable, read the PDF directly.
 
+If the user also gave you their program's handbook, run the same script on it with `<work folder>/handbook` as the
+output folder. Use only its `full.txt`, and ignore any chapter split messages: they are about dissertations.
+
 ## Step 2: run the reviewers
 
 Run the reviewers below. If you can launch subagents, run them in parallel, giving each only its brief and the
 path of the file(s) it needs; otherwise run them one after another yourself. The default review is A + B; add C
-when the user wants handbook compliance or asks for the full review.
+when the user supplies their program's handbook and wants handbook compliance or the full review. No handbook's
+rules ship with this skill, so without a handbook skip C and say so; do not guess a program's rules.
 
 - **A. Committee reviewer** (brief A) reads `full.txt`.
 - **B. Consistency auditor** (brief B) reads `full.txt`.
-- **C. Handbook checker** (brief C) reads the chapter files and `reference/marymount_dsc.requirements.json`.
+- **C. Handbook checker** (brief C) reads the chapter files and the handbook's `full.txt`.
 
 Every finding uses this format, one per line:
 `severity (fatal / major / minor) | where (chapter, page) | finding | evidence (short quote or the numbers) | fix`
@@ -105,9 +109,15 @@ Reply with up to 15 findings in the finding format, most severe first. Report on
 
 ## Brief C: handbook checker
 
-You are checking ONE dissertation against the program handbook. The requirements, grouped by chapter and section,
-are in `reference/marymount_dsc.requirements.json` (each has a name and the requirement text). The chapters are in
-`ch1.txt` ... `ch5.txt`. For each chapter, check each of its requirements against that chapter's text. Report only
-requirements that are missing or only partly met, in the finding format (severity minor unless the missing item
-undermines the study, e.g. research questions never stated). End with one line per chapter: met / partly / missing
-counts.
+You are checking ONE dissertation against its program's handbook. The handbook text, with [page N] markers, is in
+`<handbook full.txt path>`. The dissertation's chapters are in `ch1.txt` ... `ch5.txt`.
+
+First read the handbook and list what it requires the dissertation to contain, grouped by chapter and section: one
+line per requirement, with a short name, the requirement in your own words, any stated length (pages or words) and
+the handbook page it comes from. List only what the handbook states; add nothing of your own. Leave out program
+logistics (deadlines, forms, committee procedures).
+
+Then, for each chapter, check each of its requirements against that chapter's text. Report only requirements that
+are missing or only partly met, in the finding format (severity minor unless the missing item undermines the study,
+e.g. research questions never stated), with the handbook page in the evidence. End with one line per chapter:
+met / partly / missing counts.

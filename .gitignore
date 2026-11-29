@@ -27,12 +27,12 @@ severity_coding*.csv
 .vscode/
 .idea/
 
-# Keep the bundled defaults (they are package data, not a parse cache)
-!disscheck/defaults/*.requirements.json
-!skills/*/reference/*.requirements.json
+# Keep the bundled generic rubric (it is package data, not a parse cache).
+# Rubrics parsed from a university's handbook stay ignored.
+!disscheck/defaults/generic_dissertation.requirements.json
 
-# Kept local, not published: the third-party handbook PDF (staff contact
-# details) and the unpublished paper draft (double-blind review).
+# Kept local, not published: third-party PDFs used as examples and the
+# unpublished paper draft (double-blind review).
 examples/*.pdf
 paper/
 # Recruitment email and survey drafts (survey awaits IRB review).
