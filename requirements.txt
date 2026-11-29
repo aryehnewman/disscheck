@@ -5,5 +5,4 @@ anthropic>=0.20.0
 google-genai>=1.0.0
 fonttools>=4.40.0      # text_repair: decode fonts without a Unicode map
 pillow>=10.0.0         # text_repair: render glyph shapes for matching
-google-generativeai>=0.5.0  # EOL legacy fallback
 openpyxl>=3.1.0        # scripts/build_review_workbook.py (manual-scoring .xlsx)

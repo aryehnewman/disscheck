@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,12 +8,12 @@ version = "0.1.0"
 description = "LLM-based dissertation compliance feedback: evaluate a draft against a handbook (optional) and report what to fix."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Aryeh Newman" }]
 keywords = ["dissertation", "thesis", "compliance", "llm", "feedback", "academic-writing"]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
     "Intended Audience :: Education",
     "Topic :: Text Processing",
 ]
@@ -30,8 +30,15 @@ dependencies = [
 [project.optional-dependencies]
 # openpyxl: the tests build the review workbook
 dev = ["pytest>=7.0", "openpyxl>=3.1.0"]
-# scripts/build_review_workbook.py (the .xlsx review / analysis workbook)
-analysis = ["openpyxl>=3.1.0"]
+# openpyxl: scripts/build_review_workbook.py (the .xlsx review / analysis workbook).
+# The rest: analysis/scripts and the analysis notebook.
+analysis = [
+    "openpyxl>=3.1.0",
+    "pandas>=2.0",
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "matplotlib>=3.7",
+]
 
 [project.scripts]
 disscheck = "disscheck.cli:main"

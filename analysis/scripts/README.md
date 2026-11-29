@@ -2,6 +2,8 @@
 
 Reproduce the paper's numbers from a local copy of the study data. Nothing here calls an API, and no script prints a dissertation's name.
 
+Install what the scripts and the notebook need with `pip install -e ".[analysis]"` from the repo root.
+
 The data is not in the repository. Each script expects, under the repo root:
 
 - `results/study_<model>/review.xlsx`: one review workbook per model (`scripts/build_review_workbook.py`);
