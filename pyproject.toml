@@ -28,7 +28,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0"]
+# openpyxl: the tests build the review workbook
+dev = ["pytest>=7.0", "openpyxl>=3.1.0"]
 # scripts/build_review_workbook.py (the .xlsx review / analysis workbook)
 analysis = ["openpyxl>=3.1.0"]
 
