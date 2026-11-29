@@ -16,7 +16,7 @@ split out into its own column.
 
 Usage:
   python scripts/build_review_workbook.py [-i dev/finetune] [-o review.xlsx]
-         [--dev-dir "../training_data - fine turning"] [--anchors anchors.csv]
+         [--dev-dir path/to/dev_pdfs] [--anchors anchors.csv]
          [--no-analysis]
 
 --dev-dir   folder of development-set PDFs; matching papers get set = "dev"

@@ -96,7 +96,7 @@ the deviations are visible.
 
 Two aggregation schemes are implemented over the SAME raw per-check grades
 (`Config.aggregation`, `scripts/rescore.py -a`); the before/after comparison is
-itself a study finding (see `dev/aggregation_comparison.md`).
+itself a study finding.
 
 **Aggregation A (baseline).** Each check rolls up into one of three
 **independent buckets** — **compliance** (handbook per-subsection requirements),

@@ -358,7 +358,7 @@ md(r"""
 Every Marymount DSc cybersecurity dissertation available in ProQuest was collected (a ProQuest
 abstract export, not a dissertation, was dropped first). The **golden set** is the development
 set: the papers used to build and tune the tool, four of them hand-graded by the author — these
-are the true labels. A fifth hand-graded paper (graded 65) was used while building the tool to
+are the true labels. A fifth hand-graded paper was used while building the tool to
 choose how the deep score is calculated, so it is **held out** of both sets: a paper that helped
 tune the scoring cannot also test it. Three papers were excluded because they could not be
 parsed reliably. The remaining **92** form the **study set**, scored by every model; 4 of them
@@ -1932,8 +1932,8 @@ The handbook compliance checks only test what the handbook requires. The whole-d
 review (defense readiness + research rigor) judges what a committee would. A dimension the deep
 review fails often **and** the handbook never mentions is a candidate for the next handbook.
 
-Coverage below was judged against the program's handbook (40 requirements; the parsed
-rubric is not distributed with this repository). The pattern to look for: the handbook
+Coverage below was judged against the program's handbook (146 requirements in 40 sections;
+the parsed rubric is not distributed with this repository). The pattern to look for: the handbook
 asks students to **plan** rigor in Chapter 3 (threats to validity, tests, instruments,
 sampling) but rarely to **demonstrate** it in Chapters 4–5 — where the deep review fails papers.
 These are LLM priorities; validate them with faculty before proposing changes.

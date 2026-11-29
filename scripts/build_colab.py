@@ -176,7 +176,7 @@ import disscheck
 print("\\n✅ disscheck unpacked (build {stamp}). On to Step 2.")""" if standalone else
              f"""#@title Run to install disscheck (~1 min) {{ display-mode: "form" }}
 #@markdown Installs disscheck and its dependencies from GitHub (build {stamp}).
-%pip install -q "git+https://github.com/aryehnewman/disscheck.git@severity-grading"
+%pip install -q "git+https://github.com/aryehnewman/disscheck.git"
 print("\\n✅ disscheck installed. On to Step 2.")"""),
         md("""## Step 2 · Your API key
 

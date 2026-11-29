@@ -31,11 +31,10 @@ severity_coding*.csv
 # Rubrics parsed from a university's handbook stay ignored.
 !disscheck/defaults/generic_dissertation.requirements.json
 
-# Kept local, not published: third-party PDFs used as examples and the
-# unpublished paper draft (double-blind review).
+# Kept local, not published: third-party PDFs used as examples, the paper
+# draft, and recruitment and survey drafts.
 examples/*.pdf
 paper/
-# Recruitment email and survey drafts (survey awaits IRB review).
 outreach/
 
 # The dissertation corpus (third-party PDFs, author names): local only, never committed.
