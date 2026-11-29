@@ -252,3 +252,5 @@ The study data (dissertations, model outputs, human grades) is not in the reposi
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+The MIT license covers disscheck's own code. disscheck reads PDFs with [PyMuPDF](https://pymupdf.readthedocs.io/), which is licensed separately: AGPL-3.0, or a commercial license from Artifex. Running disscheck on your own documents needs nothing further. If you redistribute it together with PyMuPDF, or offer it to other people as a hosted service, PyMuPDF's license terms apply, so read them first.
